@@ -172,7 +172,7 @@ COMPONENTS
   License: Unlicense OR MIT
   Source: https://github.com/BurntSushi/memchr
 
-* minisign-verify 0.2.5
+* minisign-verify 0.3.0
   License: MIT
   Source: https://github.com/jedisct1/rust-minisign-verify
 
@@ -2866,7 +2866,7 @@ SOFTWARE.
 MIT License (MIT)
 ================================================================================
 
-- minisign-verify 0.2.5
+- minisign-verify 0.3.0
 
 MIT License
 
