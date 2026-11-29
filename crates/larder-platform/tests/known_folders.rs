@@ -45,7 +45,9 @@ fn linux_folders_follow_xdg_and_home() {
 #[test]
 fn macos_folders_follow_home() {
     let expected_home = std::env::var_os("HOME").map(PathBuf::from);
-    let expected_support = expected_home.map(|home| home.join("Library/Application Support"));
+    let expected_support = expected_home
+        .as_ref()
+        .map(|home| home.join("Library/Application Support"));
 
     assert_eq!(StdKnownFolders.folder("appdata"), expected_support);
     assert_eq!(StdKnownFolders.folder("local_appdata"), expected_support);

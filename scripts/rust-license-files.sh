@@ -209,7 +209,18 @@ if [ -f "$ROOT/Cargo.lock" ]; then
   locked_args+=(--locked)
 fi
 
-about_args=(--all-features)
+# Resolve every supported target explicitly. cargo-about's `targets` config only
+# filters the host graph; passing `--target` makes it build the cross-platform
+# graph so Windows, Linux, and macOS produce identical NOTICE files.
+about_args=(
+  --all-features
+  --target x86_64-unknown-linux-gnu
+  --target aarch64-unknown-linux-gnu
+  --target x86_64-unknown-linux-musl
+  --target aarch64-apple-darwin
+  --target x86_64-apple-darwin
+  --target x86_64-pc-windows-msvc
+)
 if [ "${CARGO_ABOUT_ARGS+x}" = "x" ]; then
   read -r -a about_args <<<"$CARGO_ABOUT_ARGS"
 fi
