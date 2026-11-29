@@ -12,7 +12,6 @@ readme = "README.md"
 [dependencies]
 larder-core = { path = "../larder-core", version = "0.1.0" }
 async-trait.workspace = true
-fs4.workspace = true
 plist.workspace = true
 tokio.workspace = true
 

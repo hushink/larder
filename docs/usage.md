@@ -440,7 +440,7 @@ let persisted = session.persist_environment(&receipt_id).await?;
   `Error::RecoveryRequired { install_ids }`, emits `Phase::RecoveryRequired`, and the caller chooses
   `resume_recovery`, `rollback_recovery`, or `abandon_recovery` — larder never deletes
   automatically.
-- Cross-process root locks (`StdRootLock`, `fs4`) default to a 30 s wait and fail with
+- Cross-process root locks (`StdRootLock`, `std::fs` file locks) default to a 30 s wait and fail with
   `Error::Locked`.
 
 ## 12. Custom installers

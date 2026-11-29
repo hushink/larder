@@ -8,7 +8,7 @@ larder 的操作系统适配层。这里的所有类型都实现 `larder-core` �
 | 类型 | Trait | 用途 |
 | --- | --- | --- |
 | `StdRootPolicy` | `RootPolicy` | 各平台默认的用户/机器安装根。 |
-| `StdRootLock` | `RootLock` | 每 root 的跨进程 advisory 锁（`fs4`）。 |
+| `StdRootLock` | `RootLock` | 每 root 的跨进程 advisory 锁（`std::fs` 文件锁）。 |
 | `StdProcessRunner` | `ProcessRunner` | 子进程、超时与进程树终止。 |
 | `StdElevationActionExecutor` | `ElevationActionExecutor` | 只执行已批准 envelope 内的动作。 |
 | `StdKnownFolders` | `KnownFolders` | 解析 `{appdata}`、`{local_appdata}`、`{home}`。 |

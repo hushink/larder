@@ -8,7 +8,7 @@ Operating-system adapters for larder. Everything here implements a trait from
 | Type | Trait | Purpose |
 | --- | --- | --- |
 | `StdRootPolicy` | `RootPolicy` | Default user/machine roots per platform. |
-| `StdRootLock` | `RootLock` | Advisory cross-process lock per root (`fs4`). |
+| `StdRootLock` | `RootLock` | Advisory cross-process lock per root (`std::fs` file locks). |
 | `StdProcessRunner` | `ProcessRunner` | Child processes with timeouts and process-tree termination. |
 | `StdElevationActionExecutor` | `ElevationActionExecutor` | Executes only the actions inside an approved envelope. |
 | `StdKnownFolders` | `KnownFolders` | Resolves `{appdata}`, `{local_appdata}`, `{home}`. |
