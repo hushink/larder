@@ -962,7 +962,7 @@ name = "larder-core"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "hmac 0.12.1",
+ "hmac 0.13.0",
  "minisign",
  "minisign-verify",
  "semver",
