@@ -31,3 +31,7 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+    ignore:
+      # This ref selects the Rust toolchain version, not an action version.
+      # MSRV is pinned to 1.92 and must not be bumped by dependency updates.
+      - dependency-name: "dtolnay/rust-toolchain"
