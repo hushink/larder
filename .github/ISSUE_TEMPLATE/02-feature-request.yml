@@ -1,0 +1,73 @@
+name: Feature request
+description: Suggest a new capability or improvement
+title: "[Feature]: "
+labels: ["type: feature", "status: needs triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe the problem before the solution. Larder is UI-free and never elevates on its own;
+        proposals should keep approvals, elevation, and UI under host control.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do, and what blocks you today?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: The behavior, API, or manifest field you want.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Workarounds, existing traits, or other designs.
+    validations:
+      required: false
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      description: Select every area this touches.
+      multiple: true
+      options:
+        - Manifest and plan
+        - Installers
+        - Platform adapters
+        - Public API and traits
+        - Receipts and recovery
+        - Documentation
+        - CI or tooling
+    validations:
+      required: false
+
+  - type: dropdown
+    id: semver
+    attributes:
+      label: Expected semver impact if implemented
+      options:
+        - Additive (minor)
+        - Behavior change (minor or major)
+        - Breaking (major)
+        - Not sure
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues and discussions.
+          required: true
+        - label: This request keeps approvals and elevation under host control.
+          required: true

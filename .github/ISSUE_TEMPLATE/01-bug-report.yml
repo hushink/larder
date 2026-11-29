@@ -1,0 +1,98 @@
+name: Bug report
+description: Report a reproducible problem with larder
+title: "[Bug]: "
+labels: ["type: bug", "status: needs triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Please search existing issues first.
+        Security vulnerabilities should be reported privately, not in a public issue.
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What happened, and what did you expect instead?
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: A minimal manifest excerpt, code, or command sequence that triggers the problem.
+      placeholder: |
+        1. Build a plan with ...
+        2. Call `Session::install(...)`
+        3. Observe ...
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: larder version or commit
+      description: The crate version, Git commit, or dependency revision where this occurs.
+      placeholder: "0.1.0, or commit abc1234"
+    validations:
+      required: true
+
+  - type: input
+    id: rust-version
+    attributes:
+      label: Rust version
+      description: Output of `rustc --version`.
+      placeholder: "rustc 1.92.0 (...)"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows
+        - Linux
+        - macOS
+        - Other
+    validations:
+      required: true
+
+  - type: dropdown
+    id: crates
+    attributes:
+      label: Affected crates
+      description: Select every crate involved.
+      multiple: true
+      options:
+        - larder (facade)
+        - larder-core
+        - larder-installers
+        - larder-platform
+        - larder-shaul
+        - larder-testkit
+        - larder-blocking
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs or panic output
+      description: Remove tokens, install roots, and personal data before pasting.
+      render: shell
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues and did not find a duplicate.
+          required: true
+        - label: This is not a security vulnerability (those are reported privately).
+          required: true
+        - label: I am using a supported Rust version and platform.
+          required: true

@@ -1,0 +1,45 @@
+# Release policy:
+# - Version PRs and crates.io publishing run only from GitHub Actions.
+# - `release_always = false` publishes only after a `release-plz-*` PR is merged
+#   with a merge commit. Do not squash or rebase release PRs.
+# - The first publish uses a registry token controlled by the
+#   `LARDER_FIRST_PUBLISH` repository variable; later releases use crates.io
+#   trusted publishing (OIDC) with no token.
+[workspace]
+release_always = false
+semver_check = true
+changelog_update = true
+git_release_enable = true
+git_tag_enable = true
+dependencies_update = false
+pr_labels = ["release"]
+publish_timeout = "30m"
+
+# Every crate is released together under one version.
+[[package]]
+name = "larder-core"
+version_group = "larder"
+
+[[package]]
+name = "larder-installers"
+version_group = "larder"
+
+[[package]]
+name = "larder-platform"
+version_group = "larder"
+
+[[package]]
+name = "larder"
+version_group = "larder"
+
+[[package]]
+name = "larder-shaul"
+version_group = "larder"
+
+[[package]]
+name = "larder-testkit"
+version_group = "larder"
+
+[[package]]
+name = "larder-blocking"
+version_group = "larder"

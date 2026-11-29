@@ -1,0 +1,28 @@
+[package]
+name = "larder-platform"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Operating-system adapters for larder"
+readme = "README.md"
+
+[dependencies]
+larder-core = { path = "../larder-core", version = "0.1.0" }
+async-trait.workspace = true
+fs4.workspace = true
+plist.workspace = true
+tokio.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.55"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_RestartManager", "Win32_UI_WindowsAndMessaging"] }
+
+[dev-dependencies]
+tokio.workspace = true
+tempfile.workspace = true
