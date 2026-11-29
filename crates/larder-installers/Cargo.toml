@@ -1,0 +1,24 @@
+[package]
+name = "larder-installers"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Built-in installer implementations for larder"
+readme = "README.md"
+
+[dependencies]
+larder-core = { path = "../larder-core", version = "0.1.0" }
+async-trait.workspace = true
+flate2.workspace = true
+lzma-rust2.workspace = true
+sha2.workspace = true
+tar.workspace = true
+tokio.workspace = true
+zip.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+tempfile.workspace = true

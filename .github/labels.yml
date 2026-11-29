@@ -1,0 +1,109 @@
+# Source of truth for repository labels. Applied by .github/workflows/labels.yml.
+
+# Type: exactly one per issue or pull request.
+- name: "type: bug"
+  from_name: "bug"
+  color: "#d73a4a"
+  description: "Something is broken or behaves incorrectly"
+
+- name: "type: feature"
+  from_name: "enhancement"
+  color: "#a2eeef"
+  description: "New user-facing capability or behavior"
+
+- name: "type: docs"
+  from_name: "documentation"
+  color: "#0075ca"
+  description: "Documentation, examples, or code comments only"
+
+- name: "type: refactor"
+  color: "#cfd3d7"
+  description: "Behavior-preserving code restructuring"
+
+- name: "type: chore"
+  color: "#ededed"
+  description: "Build, tooling, or maintenance work"
+
+- name: "type: question"
+  from_name: "question"
+  color: "#d876e3"
+  description: "Usage question or design discussion"
+
+# Status: remove once triage or the blocker is resolved.
+- name: "status: needs triage"
+  color: "#fbca04"
+  description: "Awaiting maintainer review and classification"
+
+- name: "status: blocked"
+  color: "#b60205"
+  description: "Cannot progress until an external dependency is resolved"
+
+- name: "status: waiting for author"
+  color: "#d876e3"
+  description: "Waiting for the reporter to provide requested information"
+
+- name: "status: duplicate"
+  from_name: "duplicate"
+  color: "#cfd3d7"
+  description: "Already tracked by another issue"
+
+- name: "status: invalid"
+  from_name: "invalid"
+  color: "#e4e669"
+  description: "Not reproducible, out of scope, or based on a misunderstanding"
+
+- name: "status: wontfix"
+  from_name: "wontfix"
+  color: "#ffffff"
+  description: "Intentionally not planned"
+
+# Priority: at most one per issue.
+- name: "priority: high"
+  color: "#b60205"
+  description: "Security, data loss, or blocks the next release"
+
+- name: "priority: medium"
+  color: "#fbca04"
+  description: "Should be addressed in an upcoming cycle"
+
+- name: "priority: low"
+  color: "#cfd3d7"
+  description: "Nice to have; no immediate impact"
+
+# Area: mirrors the workspace crates and shared API surface.
+- name: "area: core"
+  color: "#5319e7"
+  description: "larder-core: manifest, plan, engine, receipts, recovery"
+
+- name: "area: installers"
+  color: "#6f42c1"
+  description: "larder-installers: archive, MSI, PKG, DMG, deb, rpm"
+
+- name: "area: platform"
+  color: "#8250df"
+  description: "larder-platform: roots, environment, processes, elevation"
+
+- name: "area: api"
+  color: "#a371f7"
+  description: "Public API, traits, facade, and blocking crate"
+
+- name: "area: ci"
+  color: "#c297ff"
+  description: "GitHub Actions, Dependabot, and release tooling"
+
+# Contributor and automation labels.
+- name: "good first issue"
+  color: "#7057ff"
+  description: "Good for first-time contributors"
+
+- name: "help wanted"
+  color: "#008672"
+  description: "Maintainers welcome community contributions"
+
+- name: "dependencies"
+  color: "#ededed"
+  description: "Dependency updates opened by Dependabot"
+
+- name: "release"
+  color: "#0e8a16"
+  description: "Release PR opened by release-plz"

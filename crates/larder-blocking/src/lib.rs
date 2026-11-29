@@ -1,0 +1,88 @@
+//! Blocking facade for larder.
+
+pub use larder::*;
+
+use tokio::runtime::Runtime;
+
+/// Runs asynchronous larder sessions on a dedicated tokio runtime.
+///
+/// Do not call [`BlockingSession::install`] from inside another tokio runtime
+/// on the same thread; create the blocking session on a dedicated thread
+/// instead.
+pub struct BlockingSession {
+    session: Session,
+    runtime: Runtime,
+}
+
+impl BlockingSession {
+    /// Creates a blocking wrapper with its own current-thread runtime.
+    pub fn new(session: Session) -> std::io::Result<Self> {
+        let runtime = tokio::runtime::Builder::new_current_thread().build()?;
+        Ok(Self { session, runtime })
+    }
+
+    /// Runs one install plan to completion.
+    pub fn install(&self, plan: InstallPlan) -> Result<Outcome> {
+        self.runtime.block_on(self.session.install(plan))
+    }
+
+    /// Upgrades one software, retiring the previously active version.
+    pub fn upgrade(&self, plan: InstallPlan) -> Result<UpgradeOutcome> {
+        self.runtime.block_on(self.session.upgrade(plan))
+    }
+
+    /// Upgrades one software with an explicit strategy.
+    pub fn upgrade_with(
+        &self,
+        plan: InstallPlan,
+        strategy: UpgradeStrategy,
+    ) -> Result<UpgradeOutcome> {
+        self.runtime
+            .block_on(self.session.upgrade_with(plan, strategy))
+    }
+
+    /// Runs one install plan, suspending for elevation when required.
+    pub fn install_with_elevation(&self, plan: InstallPlan) -> Result<InstallOutcome> {
+        self.runtime
+            .block_on(self.session.install_with_elevation(plan))
+    }
+
+    /// Resumes a suspended install after its envelope was executed.
+    pub fn resume_after_elevation(
+        &self,
+        handoff: ElevationHandoff,
+        result: ElevationResult,
+    ) -> Result<Outcome> {
+        self.runtime
+            .block_on(self.session.resume_after_elevation(handoff, result))
+    }
+
+    /// Persists the resolved environment of an installed software.
+    pub fn persist_environment(&self, install_id: &str) -> Result<PersistOutcome> {
+        self.runtime
+            .block_on(self.session.persist_environment(install_id))
+    }
+
+    /// Runs one uninstall to completion.
+    pub fn uninstall(&self, install_id: &str) -> Result<UninstallOutcome> {
+        self.runtime.block_on(self.session.uninstall(install_id))
+    }
+
+    /// Runs one uninstall, suspending when elevation is required.
+    pub fn uninstall_with_elevation(&self, install_id: &str) -> Result<ElevationUninstallOutcome> {
+        self.runtime
+            .block_on(self.session.uninstall_with_elevation(install_id))
+    }
+
+    /// Resumes a suspended uninstall after its envelope was executed.
+    pub fn resume_uninstall_after_elevation(
+        &self,
+        handoff: UninstallHandoff,
+        result: ElevationResult,
+    ) -> Result<UninstallOutcome> {
+        self.runtime.block_on(
+            self.session
+                .resume_uninstall_after_elevation(handoff, result),
+        )
+    }
+}

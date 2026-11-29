@@ -1,0 +1,70 @@
+# cargo-deny configuration. CI runs `cargo deny check` on every pull request
+# and before every release.
+
+[graph]
+all-features = true
+# Keep in sync with about.toml `targets`; otherwise the gate checks a
+# different dependency graph than NOTICE describes.
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-unknown-linux-musl",
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+]
+
+[advisories]
+version = 2
+# Add a RUSTSEC id here only with a comment explaining why it does not apply.
+ignore = []
+
+[licenses]
+version = 2
+confidence-threshold = 0.8
+
+# Allow-list only: cargo-deny rejects every license not listed here.
+#
+# Deliberately absent and therefore rejected:
+# - strong copyleft: GPL-2.0/3.0, AGPL-3.0;
+# - weak copyleft: LGPL-2.0/2.1/3.0, EPL-1.0/2.0, CDDL-1.0/1.1, and MPL-2.0
+#   except for the single `option-ext` exception below;
+# - source-available licenses with commercial restrictions: BUSL-1.1,
+#   SSPL-1.0, Elastic-2.0;
+# - non-commercial Creative Commons variants: CC-BY-NC-*.
+#
+# Adding any of these to the allow list requires a deliberate licensing review.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Zlib",
+    "bzip2-1.0.6",
+    "CDLA-Permissive-2.0",
+    "CC0-1.0",
+]
+
+# The only exception: `option-ext` is pulled in by
+# shaul-core -> directories -> dirs-sys and cannot be disabled. MPL-2.0 is
+# file-level copyleft and permits commercial use; it does not require the host
+# application to be open source while the dependency itself is unmodified.
+# Every other copyleft license remains rejected.
+exceptions = [
+    # xet-runtime -> colored (only when the optional xet feature is enabled).
+    { name = "colored", version = "=3.1.1", allow = ["MPL-2.0"] },
+    # directories/dirs -> dirs-sys -> option-ext (bt, xet and direct use).
+    { name = "option-ext", version = "=0.2.0", allow = ["MPL-2.0"] },
+]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

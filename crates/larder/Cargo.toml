@@ -1,0 +1,27 @@
+[package]
+name = "larder"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Cross-platform, UI-free installer library"
+readme = "README.md"
+
+[features]
+default = ["hmac", "shims"]
+hmac = ["larder-core/hmac"]
+shims = ["larder-core/shims"]
+
+[dependencies]
+larder-core = { path = "../larder-core", version = "0.1.0" }
+larder-installers = { path = "../larder-installers", version = "0.1.0" }
+larder-platform = { path = "../larder-platform", version = "0.1.0" }
+async-trait.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+tempfile.workspace = true
+zip.workspace = true
+sha2.workspace = true

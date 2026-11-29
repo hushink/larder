@@ -1,0 +1,33 @@
+[package]
+name = "larder-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Core domain model, engine, and extension traits for larder"
+readme = "README.md"
+
+[features]
+default = ["hmac", "shims"]
+hmac = ["dep:hmac"]
+shims = []
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+semver.workspace = true
+url.workspace = true
+thiserror.workspace = true
+async-trait.workspace = true
+hmac = { workspace = true, optional = true }
+sha2.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+minisign-verify.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+minisign.workspace = true

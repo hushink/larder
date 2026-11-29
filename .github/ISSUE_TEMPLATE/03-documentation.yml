@@ -1,0 +1,37 @@
+name: Documentation issue
+description: Report missing, incorrect, or unclear documentation
+title: "[Docs]: "
+labels: ["type: docs", "status: needs triage"]
+body:
+  - type: input
+    id: location
+    attributes:
+      label: Where is the problem?
+      description: Link to the file or section (repository README, crate README, docs/usage, or rustdoc).
+      placeholder: "docs/usage.md section 5, or https://..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is wrong or missing?
+      description: Quote the current text or describe the gap.
+    validations:
+      required: true
+
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: Suggested improvement
+      description: Wording, example, or link that would fix it.
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues and did not find a duplicate.
+          required: true
