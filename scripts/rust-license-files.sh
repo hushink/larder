@@ -281,7 +281,12 @@ for i in "${!member_dirs[@]}"; do
     continue
   fi
 
-  "$JQ_BIN" -r --arg project "${PROJECT_NAME:-$name}" -f "$STAGE_ROOT/notice.jq" "$json_out" >"$generated_notice"
+  # Strip carriage returns so the NOTICE bytes do not depend on the host
+  # platform: some embedded license texts contain CRLF line endings, and a
+  # text-mode editor on Windows would otherwise rewrite every line. The check
+  # mode compares these files byte-for-byte in CI.
+  "$JQ_BIN" -r --arg project "${PROJECT_NAME:-$name}" -f "$STAGE_ROOT/notice.jq" "$json_out" \
+    | tr -d '\r' >"$generated_notice"
 
   notice="$member/NOTICE"
   expected_notice="$STAGE_ROOT/$i.expected"
