@@ -95,15 +95,15 @@ impl EnvironmentStore for WindowsEnvironmentStore {
     }
 }
 
-fn string_value(value: &str, value_type: RegType) -> RegValue {
-    let bytes = value
+fn string_value(value: &str, value_type: RegType) -> RegValue<'_> {
+    let bytes: Vec<u8> = value
         .encode_utf16()
         .chain(std::iter::once(0))
         .flat_map(u16::to_le_bytes)
         .collect();
 
     RegValue {
-        bytes,
+        bytes: bytes.into(),
         vtype: value_type,
     }
 }
