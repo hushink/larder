@@ -21,9 +21,9 @@ push publishes it.
 | Name | Kind | Purpose |
 | --- | --- | --- |
 | `RELEASE_PLZ_TOKEN` | secret (PAT or GitHub App token) | Creates the release PR so `ci.yml` runs on it. The default `GITHUB_TOKEN` cannot trigger workflows. Needs `contents: write` and `pull-requests: write`. |
-| `CARGO_REGISTRY_TOKEN` | secret | Used only for the first publish. |
-| `LARDER_FIRST_PUBLISH` | repository variable | `true` only while publishing the crates for the first time; set to `false` or delete it afterwards. |
-| Trusted publishing | crates.io, per crate | Add GitHub repository `hushink/larder`, workflow `release.yml`, and optionally an environment. |
+| `CARGO_REGISTRY_TOKEN` | secret | **Not stored** after the first publish. Re-add it temporarily only to create a brand-new crate; remove it again afterwards. |
+| `LARDER_FIRST_PUBLISH` | repository variable | `false` in normal operation. Set it to `true` only for the first publish of a new crate, then set it back to `false`. |
+| Trusted publishing | crates.io, per crate | Configured for all crates: repository `hushink/larder`, workflow `release.yml`, no environment. |
 
 Also enable **Settings → Actions → General → Allow GitHub Actions to create and
 approve pull requests**.
@@ -53,6 +53,15 @@ PR:
 
 If a crate already exists on crates.io, remove it from the release or the run
 fails on that crate.
+
+crates.io rate-limits new-crate publishes and may answer with HTTP 429 even
+when only part of the workspace was published. Wait until the time given in the
+error, then rerun only the failed release job; release-plz skips versions that
+are already on crates.io. This happened for 0.1.0: the seven crates needed
+three attempts.
+
+First publish for 0.1.0 completed on 2026-11-29. All seven crates have trusted
+publishing configured; keep this section for future crates.
 
 ## Regular releases
 
