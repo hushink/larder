@@ -208,7 +208,11 @@ async fn machine_deb_uninstall_elevation_plan_uses_dpkg() {
             assert_eq!(args, &["-r".to_owned(), "demo-app".to_owned()]);
             let mut hasher = Sha256::new();
             hasher.update(b"fake dpkg");
-            let expected = format!("{:x}", hasher.finalize());
+            let expected = hasher
+                .finalize()
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<String>();
             assert_eq!(sha256.as_str(), expected.as_str());
         }
         other => panic!("expected RunProgram, got {other:?}"),
