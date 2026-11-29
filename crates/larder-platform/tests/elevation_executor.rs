@@ -91,8 +91,8 @@ async fn reports_non_zero_program_exit() {
 async fn runs_declared_programs() {
     StdElevationActionExecutor
         .execute(&ElevationAction::RunProgram {
-            program: std::path::PathBuf::from("/bin/true"),
-            args: Vec::new(),
+            program: std::path::PathBuf::from("/bin/sh"),
+            args: vec!["-c".to_owned(), "exit 0".to_owned()],
             sha256: String::new(),
         })
         .await
@@ -104,8 +104,8 @@ async fn runs_declared_programs() {
 async fn reports_non_zero_program_exit() {
     let error = StdElevationActionExecutor
         .execute(&ElevationAction::RunProgram {
-            program: std::path::PathBuf::from("/bin/false"),
-            args: Vec::new(),
+            program: std::path::PathBuf::from("/bin/sh"),
+            args: vec!["-c".to_owned(), "exit 3".to_owned()],
             sha256: String::new(),
         })
         .await
