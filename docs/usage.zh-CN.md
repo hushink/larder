@@ -412,7 +412,7 @@ let persisted = session.persist_environment(&receipt_id).await?;
 - 安装会写 journal；崩溃留下孤儿 journal。下一次安装以
   `Error::RecoveryRequired { install_ids }` 失败、发出 `Phase::RecoveryRequired`，由调用方选择
   `resume_recovery`、`rollback_recovery` 或 `abandon_recovery`——larder 绝不自动删除。
-- 跨进程 root 锁（`StdRootLock`、`fs4`）默认等待 30 秒，超时返回 `Error::Locked`。
+- 跨进程 root 锁（`StdRootLock`、`std::fs` 文件锁）默认等待 30 秒，超时返回 `Error::Locked`。
 
 ## 12. 自定义安装器
 

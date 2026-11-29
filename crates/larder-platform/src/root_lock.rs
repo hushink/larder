@@ -4,7 +4,6 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
-use fs4::fs_std::FileExt;
 use larder_core::{Error, Result, RootLock, RootLockGuard};
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
@@ -59,8 +58,10 @@ impl RootLock for StdRootLock {
 
         let deadline = Instant::now() + self.timeout;
         loop {
-            if file.try_lock_exclusive()? {
-                return Ok(Box::new(RootLockFile { file }));
+            match file.try_lock() {
+                Ok(()) => return Ok(Box::new(RootLockFile { file })),
+                Err(std::fs::TryLockError::WouldBlock) => {}
+                Err(std::fs::TryLockError::Error(error)) => return Err(error.into()),
             }
             if Instant::now() >= deadline {
                 return Err(Error::Locked {
