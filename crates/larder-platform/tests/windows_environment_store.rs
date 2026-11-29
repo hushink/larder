@@ -92,7 +92,7 @@ async fn preserves_expand_sz_and_uses_reg_sz_for_new_values() {
     key.set_raw_value(
         "PATH",
         &RegValue {
-            bytes: utf16_bytes("%USERPROFILE%\\bin"),
+            bytes: utf16_bytes("%USERPROFILE%\\bin").into(),
             vtype: RegType::REG_EXPAND_SZ,
         },
     )
