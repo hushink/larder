@@ -2,11 +2,11 @@ use std::path::{Component, Path, PathBuf};
 
 use async_trait::async_trait;
 #[cfg(feature = "hmac")]
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::hash::sha256_file;
+use crate::hash::{hex_encode, sha256_file};
 use crate::receipt::unix_now;
 use crate::{Error, Result};
 
@@ -43,7 +43,7 @@ impl ElevationPlan {
     pub fn digest(&self) -> Result<String> {
         let bytes =
             serde_json::to_vec(self).map_err(|error| Error::Elevation(error.to_string()))?;
-        Ok(format!("{:x}", Sha256::digest(&bytes)))
+        Ok(hex_encode(&Sha256::digest(&bytes)))
     }
 }
 

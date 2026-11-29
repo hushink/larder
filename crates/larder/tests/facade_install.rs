@@ -43,7 +43,10 @@ fn build_zip() -> Vec<u8> {
 #[tokio::test]
 async fn facade_installs_archive_and_writes_receipt() {
     let zip_bytes = build_zip();
-    let digest = format!("{:x}", Sha256::digest(&zip_bytes));
+    let digest = Sha256::digest(&zip_bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
 
     let manifest_toml = format!(
         r#"

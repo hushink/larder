@@ -4,11 +4,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use async_trait::async_trait;
 #[cfg(feature = "hmac")]
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::environment::EnvironmentPlan;
+use crate::hash::hex_encode;
 use crate::manifest::UserData;
 use crate::model::Scope;
 use crate::{Error, Result};
@@ -390,7 +391,7 @@ fn receipt_base_root(receipt: &Receipt) -> Option<&Path> {
 fn index_key(base_root: &Path) -> String {
     let mut hasher = Sha256::new();
     hasher.update(base_root.as_os_str().to_string_lossy().as_bytes());
-    format!("{:x}", hasher.finalize())
+    hex_encode(&hasher.finalize())
 }
 
 const REMOVED_MARKER: &str = "removed.json";
