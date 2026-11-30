@@ -15,9 +15,9 @@ hmac = ["larder-core/hmac"]
 shims = ["larder-core/shims"]
 
 [dependencies]
-larder-core = { path = "../larder-core", version = "0.1.0" }
-larder-installers = { path = "../larder-installers", version = "0.1.0" }
-larder-platform = { path = "../larder-platform", version = "0.1.0" }
+larder-core = { path = "../larder-core", version = "0.1.1" }
+larder-installers = { path = "../larder-installers", version = "0.1.1" }
+larder-platform = { path = "../larder-platform", version = "0.1.1" }
 async-trait.workspace = true
 
 [dev-dependencies]

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1](https://github.com/hushink/larder/compare/larder-shaul-v0.1.0...larder-shaul-v0.1.1) - 2026-11-30
+
+### Other
+
+- require Rust 1.95, bump shaul to 1.4, drop Dependabot config
+
 ## [0.1.0](https://github.com/hushink/larder/releases/tag/larder-shaul-v0.1.0) - 2026-11-29
 
 ### Added

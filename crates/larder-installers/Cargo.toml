@@ -10,7 +10,7 @@ description = "Built-in installer implementations for larder"
 readme = "README.md"
 
 [dependencies]
-larder-core = { path = "../larder-core", version = "0.1.0" }
+larder-core = { path = "../larder-core", version = "0.1.1" }
 async-trait.workspace = true
 flate2.workspace = true
 lzma-rust2.workspace = true
