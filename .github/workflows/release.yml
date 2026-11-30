@@ -33,9 +33,16 @@ jobs:
 
   # Opens or updates the release PR. A PAT is required because the default
   # GITHUB_TOKEN cannot trigger the ci.yml workflow on the release PR.
+  # Run after the release jobs: on a release-PR merge, release-pr would
+  # otherwise observe the bumped manifest before the release job creates the
+  # tag and open a duplicate release PR for the version being published.
   release-pr:
     name: release-plz PR
-    if: github.repository_owner == 'hushink'
+    needs: [checks, release-first, release-trusted]
+    if: >-
+      always() &&
+      github.repository_owner == 'hushink' &&
+      needs.checks.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
