@@ -43,7 +43,7 @@ body:
     attributes:
       label: Rust version
       description: Output of `rustc --version`.
-      placeholder: "rustc 1.92.0 (...)"
+      placeholder: "rustc 1.95.0 (...)"
     validations:
       required: true
 
