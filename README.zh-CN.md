@@ -1,7 +1,7 @@
 # larder
 
 [![CI](https://github.com/hushink/larder/actions/workflows/ci.yml/badge.svg)](https://github.com/hushink/larder/actions/workflows/ci.yml)
-[![MSRV](https://img.shields.io/badge/MSRV-1.92-blue.svg)](#环境要求)
+[![MSRV](https://img.shields.io/badge/MSRV-1.95-blue.svg)](#环境要求)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://www.apache.org/licenses/LICENSE-2.0)
 
 **跨平台、无 UI 的 GUI 软件与运行时安装库。**
@@ -55,7 +55,7 @@ Read this in [English](README.md).
 
 ## 环境要求
 
-- Rust **1.92**，edition 2024
+- Rust **1.95**，edition 2024
 - 异步 API 需要 tokio runtime；同步宿主使用 `larder-blocking`
 - Windows 10+、Linux 或 macOS
 

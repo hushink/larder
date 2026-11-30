@@ -1,7 +1,7 @@
 # larder
 
 [![CI](https://github.com/hushink/larder/actions/workflows/ci.yml/badge.svg)](https://github.com/hushink/larder/actions/workflows/ci.yml)
-[![MSRV](https://img.shields.io/badge/MSRV-1.92-blue.svg)](#requirements)
+[![MSRV](https://img.shields.io/badge/MSRV-1.95-blue.svg)](#requirements)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://www.apache.org/licenses/LICENSE-2.0)
 
 **Cross-platform, UI-free installer library for GUI software and runtimes.**
@@ -60,7 +60,7 @@ Every crate ships an English and a Chinese README (`crates/<name>/README.md`,
 
 ## Requirements
 
-- Rust **1.92**, edition 2024
+- Rust **1.95**, edition 2024
 - A tokio runtime for the async API; `larder-blocking` for synchronous hosts
 - Windows 10+, Linux, or macOS
 

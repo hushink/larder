@@ -23,7 +23,7 @@ Larder 是一个跨平台（Windows / Linux / macOS）、无 UI 的 Rust 安装/
 
 ## 2. 仓库与命令
 
-- workspace，edition 2024，MSRV 1.92，Apache-2.0，起始版本 0.1.0。
+- workspace，edition 2024，MSRV 1.95，Apache-2.0，起始版本 0.1.0。
 - crate 布局：
 
 | Crate | 职责 | unsafe |
@@ -283,7 +283,7 @@ on_uninstall = "keep"              # keep | ask | delete（delete 需审批）
 ## 17. 发布与工程约束
 
 - 版本 `0.1.0`，全部 crate 同步发布；`#[non_exhaustive]` 公共类型。
-- 除 `larder-platform` 外 `#![forbid(unsafe_code)]`；MSRV 1.92；Apache-2.0。
+- 除 `larder-platform` 外 `#![forbid(unsafe_code)]`；MSRV 1.95；Apache-2.0。
 - `larder` 门面不默认依赖下载实现；`larder-shaul` 是独立可选 crate。
 - `hmac`（回执 + 提权 envelope MAC）与 `shims`（`expose` → `<install_root>/bin`）为可选 feature，
   默认开启；关闭时对应 API 不编译，带 `receipt.mac` 的回执与非空 `expose` 一律拒绝，绝不静默降级。
