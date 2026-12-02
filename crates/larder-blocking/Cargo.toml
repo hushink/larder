@@ -9,6 +9,9 @@ repository.workspace = true
 description = "Blocking facade for larder"
 readme = "README.md"
 
+[features]
+tracing = ["larder/tracing"]
+
 [dependencies]
 larder = { path = "../larder", version = "0.1.1" }
 tokio.workspace = true
