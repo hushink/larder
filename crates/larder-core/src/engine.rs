@@ -570,6 +570,7 @@ pub struct SessionBuilder {
     strip_quarantine: bool,
     allow_downgrade: bool,
     allow_insecure_transport: bool,
+    auto_rollback: bool,
 }
 
 impl SessionBuilder {
@@ -713,6 +714,18 @@ impl SessionBuilder {
         self
     }
 
+    /// Rolls back files installed by a failed job automatically.
+    ///
+    /// Disabled by default: a failed job leaves its journal and the caller
+    /// chooses resume, rollback, or abandon. When enabled, an install-phase
+    /// failure deletes the files the journal still proves (hash match) and
+    /// clears the journal. Vendor installs that may own system state are never
+    /// rolled back automatically; the journal is kept for manual recovery.
+    pub fn auto_rollback(mut self, rollback: bool) -> Self {
+        self.auto_rollback = rollback;
+        self
+    }
+
     /// Supplies the inspector that reports processes holding receipt files open.
     pub fn process_inspector(mut self, inspector: Arc<dyn ProcessInspector>) -> Self {
         self.process_inspector = Some(inspector);
@@ -768,6 +781,7 @@ impl SessionBuilder {
             strip_quarantine: self.strip_quarantine,
             allow_downgrade: self.allow_downgrade,
             allow_insecure_transport: self.allow_insecure_transport,
+            auto_rollback: self.auto_rollback,
         })
     }
 }
@@ -803,6 +817,7 @@ pub struct Session {
     strip_quarantine: bool,
     allow_downgrade: bool,
     allow_insecure_transport: bool,
+    auto_rollback: bool,
 }
 
 /// Identifies one job started by [`Session::start`].
@@ -2010,6 +2025,10 @@ impl Session {
                         elapsed: Some(self.elapsed_since(install_started)),
                         error: Some(&message),
                     });
+                    if self.auto_rollback {
+                        self.rollback_failed_job(journal.as_ref(), install_root)
+                            .await;
+                    }
                     return Err(error);
                 }
             };
@@ -2138,6 +2157,93 @@ impl Session {
             warnings,
             paths,
         })
+    }
+
+    /// Best-effort rollback of a failed install when `auto_rollback` is on.
+    ///
+    /// Only files whose hash still matches the journal are deleted, and the
+    /// journal is cleared only when every recorded file was handled. A vendor
+    /// install that may own system state is never rolled back automatically.
+    async fn rollback_failed_job(&self, journal: Option<&Journal>, install_root: &Path) {
+        let Some(journal) = journal else {
+            return;
+        };
+
+        if journal
+            .completed
+            .iter()
+            .any(|entry| is_system_install_kind(&entry.kind))
+        {
+            self.log(
+                LogLevel::Warn,
+                "larder::engine",
+                "auto rollback skipped: a vendor install may own system state",
+                Some(&journal.software_id),
+                Some(&journal.install_id),
+                None,
+            );
+            return;
+        }
+
+        let mut complete = true;
+        for entry in journal.completed.iter().rev() {
+            for file in &entry.files {
+                let path = install_root.join(&file.path);
+                if !path.exists() {
+                    continue;
+                }
+                match sha256_file(&path) {
+                    Ok(actual) if actual.eq_ignore_ascii_case(&file.sha256) => {
+                        if std::fs::remove_file(&path).is_err() {
+                            complete = false;
+                        }
+                    }
+                    _ => complete = false,
+                }
+            }
+
+            let mut directories: Vec<&PathBuf> = entry.directories.iter().collect();
+            directories.sort_by_key(|directory| std::cmp::Reverse(directory.components().count()));
+            for directory in directories {
+                let _ = std::fs::remove_dir(install_root.join(directory));
+            }
+        }
+
+        if !complete {
+            self.log(
+                LogLevel::Warn,
+                "larder::engine",
+                "auto rollback left the journal because a file could not be removed",
+                Some(&journal.software_id),
+                Some(&journal.install_id),
+                None,
+            );
+            return;
+        }
+
+        if let Some(store) = &self.receipt_store
+            && let Err(error) = store.clear_journal(&journal.install_id).await
+        {
+            self.log(
+                LogLevel::Warn,
+                "larder::engine",
+                &format!("auto rollback could not clear the journal: {error}"),
+                Some(&journal.software_id),
+                Some(&journal.install_id),
+                None,
+            );
+            return;
+        }
+
+        let _ = std::fs::remove_dir(install_root);
+        self.log(
+            LogLevel::Info,
+            "larder::engine",
+            "auto rollback removed the failed job's files",
+            Some(&journal.software_id),
+            Some(&journal.install_id),
+            None,
+        );
     }
 
     /// Continues a suspended job after the caller executed its envelope in an elevated process.
