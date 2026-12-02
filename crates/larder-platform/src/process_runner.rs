@@ -143,9 +143,15 @@ fn kill_tree(pid: Option<u32>) {
 
 #[cfg(windows)]
 fn kill_tree(pid: Option<u32>) {
+    use std::os::windows::process::CommandExt;
+
+    // CREATE_NO_WINDOW keeps the helper from flashing a console in GUI hosts.
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
     if let Some(pid) = pid {
         let _ = std::process::Command::new("taskkill")
             .args(["/PID", &pid.to_string(), "/T", "/F"])
+            .creation_flags(CREATE_NO_WINDOW)
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status();
