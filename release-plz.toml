@@ -6,7 +6,7 @@
 #   `LARDER_FIRST_PUBLISH` repository variable; later releases use crates.io
 #   trusted publishing (OIDC) with no token.
 [workspace]
-release_always = true
+release_always = false
 semver_check = true
 changelog_update = true
 git_release_enable = true
