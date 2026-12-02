@@ -244,18 +244,9 @@ async fn rollback_refuses_when_a_receipt_still_owns_the_root() {
         .await
         .expect("save receipt");
 
-    let mut journal = larder_core::Journal {
-        schema_version: larder_core::JOURNAL_SCHEMA_VERSION,
-        install_id: "install-new".to_owned(),
-        software_id: "demo-app".to_owned(),
-        software_version: "1.0.0".to_owned(),
-        created_at_unix: 2,
-        base_root: Some(fixture.root.clone()),
-        install_root: Some(install_root.clone()),
-        phase: larder_core::JournalPhase::Installing,
-        completed: Vec::new(),
-        staging_root: None,
-    };
+    let mut journal = larder_core::Journal::new("install-new", "demo-app", "1.0.0", 2)
+        .with_roots(fixture.root.clone(), install_root.clone())
+        .with_phase(larder_core::JournalPhase::Installing);
     journal.completed.push(larder_core::JournalArtifact {
         artifact_id: "first".to_owned(),
         kind: "archive.zip".to_owned(),
@@ -296,23 +287,15 @@ async fn rollback_refuses_system_level_vendor_installs() {
     let fixture = fixture();
     let install_root = fixture.root.join("demo-app").join("1.0.0");
     std::fs::create_dir_all(&install_root).expect("install root");
-    let journal = larder_core::Journal {
-        schema_version: larder_core::JOURNAL_SCHEMA_VERSION,
-        install_id: "install-msi".to_owned(),
-        software_id: "demo-app".to_owned(),
-        software_version: "1.0.0".to_owned(),
-        created_at_unix: 1,
-        base_root: Some(fixture.root.clone()),
-        install_root: Some(install_root),
-        phase: larder_core::JournalPhase::Installing,
-        completed: vec![larder_core::JournalArtifact {
+    let journal = larder_core::Journal::new("install-msi", "demo-app", "1.0.0", 1)
+        .with_roots(fixture.root.clone(), install_root)
+        .with_phase(larder_core::JournalPhase::Installing)
+        .with_completed(vec![larder_core::JournalArtifact {
             artifact_id: "app".to_owned(),
             kind: "windows.msi".to_owned(),
             files: Vec::new(),
             directories: Vec::new(),
-        }],
-        staging_root: None,
-    };
+        }]);
     fixture
         .store
         .save_journal(&journal)

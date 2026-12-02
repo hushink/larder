@@ -463,7 +463,9 @@ impl Installer for MyInstaller {
 ```
 
 - `InstallCtx` exposes the software, artifact (including `InstallerSpec::Custom`), fetched path,
-  install root, and scope. Only write below `ctx.install_root`.
+  install root, staging root, and scope. Only write below `ctx.install_root`; stage under
+  `ctx.staging_root`. `InstallCtx` is `#[non_exhaustive]`; build one with `InstallCtx::new`
+  outside the engine.
 - `InstalledArtifact.files` paths become receipt entries (hashed for later safe deletion).
 - `InstalledArtifact.directories` are recorded for empty-directory cleanup.
 - `kind = "custom"` artifacts are `RunScript` risks (default deny). Dispatch on

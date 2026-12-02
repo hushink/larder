@@ -40,14 +40,14 @@ async fn install_portable(
     };
 
     installer
-        .install(&InstallCtx {
+        .install(&InstallCtx::new(
             software,
             artifact,
-            fetched: &fetched,
+            &fetched,
             install_root,
-            staging_root: &install_root.join(".larder-staging"),
-            scope: Scope::Private,
-        })
+            &install_root.join(".larder-staging"),
+            Scope::Private,
+        ))
         .await
 }
 

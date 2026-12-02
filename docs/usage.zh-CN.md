@@ -432,8 +432,9 @@ impl Installer for MyInstaller {
 }
 ```
 
-- `InstallCtx` 提供 software、artifact（含 `InstallerSpec::Custom`）、fetched 路径、安装根与
-  scope。只能写入 `ctx.install_root` 之下。
+- `InstallCtx` 提供 software、artifact（含 `InstallerSpec::Custom`）、fetched 路径、安装根、
+  staging 根与 scope。只能写入 `ctx.install_root` 之下；staging 写入 `ctx.staging_root`。
+  `InstallCtx` 为 `#[non_exhaustive]`，引擎之外用 `InstallCtx::new` 构造。
 - `InstalledArtifact.files` 会成为回执条目（带哈希，用于后续安全删除）。
 - `InstalledArtifact.directories` 用于空目录清理。
 - `kind = "custom"` 的 artifact 按 `RunScript` 风险处理（默认拒绝）。按 `spec.name`/`spec.args`

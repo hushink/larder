@@ -82,6 +82,7 @@ pub enum EventSeverity {
 }
 
 /// A progress event emitted by the engine.
+#[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Event {
     pub seq: u64,
@@ -113,6 +114,7 @@ pub trait ApprovalBroker: Send + Sync {
 }
 
 /// An all-or-nothing approval request.
+#[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ApprovalRequest {
     /// A process-unique id that correlates the request with UI state.
@@ -264,6 +266,7 @@ pub trait ProcessInspector: Send + Sync {
 }
 
 /// Context passed to an installer.
+#[non_exhaustive]
 #[derive(Debug)]
 pub struct InstallCtx<'a> {
     pub software: &'a Software,
@@ -274,6 +277,27 @@ pub struct InstallCtx<'a> {
     /// write under `staging_root/<artifact_id>` and move the result into place.
     pub staging_root: &'a Path,
     pub scope: Scope,
+}
+
+impl<'a> InstallCtx<'a> {
+    /// Builds an install context for a host-provided installer.
+    pub fn new(
+        software: &'a Software,
+        artifact: &'a Artifact,
+        fetched: &'a FetchedArtifact,
+        install_root: &'a Path,
+        staging_root: &'a Path,
+        scope: Scope,
+    ) -> Self {
+        Self {
+            software,
+            artifact,
+            fetched,
+            install_root,
+            staging_root,
+            scope,
+        }
+    }
 }
 
 /// Context passed to a vendor uninstaller.
@@ -1504,18 +1528,14 @@ impl Session {
             // mutates the system.
             let mut journal = None;
             if let Some(store) = &self.receipt_store {
-                let record = Journal {
-                    schema_version: JOURNAL_SCHEMA_VERSION,
-                    install_id: install_id.clone(),
-                    software_id: software.id.clone(),
-                    software_version: software.version.to_string(),
-                    created_at_unix: unix_now(),
-                    base_root: Some(base_root.clone()),
-                    install_root: Some(install_root.clone()),
-                    phase: JournalPhase::Started,
-                    completed: Vec::new(),
-                    staging_root: Some(install_root.join(".larder-staging")),
-                };
+                let record = Journal::new(
+                    install_id.clone(),
+                    software.id.clone(),
+                    software.version.to_string(),
+                    unix_now(),
+                )
+                .with_roots(base_root.clone(), install_root.clone())
+                .with_staging_root(Some(install_root.join(".larder-staging")));
                 store.save_journal(&record).await?;
                 journal = Some(record);
             }
@@ -1849,14 +1869,14 @@ impl Session {
         let mut elevation_actions = Vec::new();
         let mut elevation_artifacts = Vec::new();
         for ((artifact, fetched), installer) in staged.iter().zip(&installers) {
-            let elevation = installer.elevation_actions(&InstallCtx {
+            let elevation = installer.elevation_actions(&InstallCtx::new(
                 software,
                 artifact,
                 fetched,
                 install_root,
-                staging_root: &install_root.join(".larder-staging"),
-                scope: artifact.effective_scope(plan.scope()),
-            })?;
+                &install_root.join(".larder-staging"),
+                artifact.effective_scope(plan.scope()),
+            ))?;
             if let Some(elevation) = elevation {
                 elevation_artifacts.push(artifact.id.clone());
                 elevation_actions.extend(elevation.actions);
@@ -2002,14 +2022,14 @@ impl Session {
             });
             #[cfg_attr(not(feature = "shims"), allow(unused_mut))]
             let mut installed_artifact = match installer
-                .install(&InstallCtx {
+                .install(&InstallCtx::new(
                     software,
-                    artifact: &artifact,
-                    fetched: &fetched,
+                    &artifact,
+                    &fetched,
                     install_root,
-                    staging_root: &staging_root,
-                    scope: artifact.effective_scope(plan.scope()),
-                })
+                    &staging_root,
+                    artifact.effective_scope(plan.scope()),
+                ))
                 .await
             {
                 Ok(installed) => installed,

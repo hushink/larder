@@ -82,14 +82,14 @@ async fn run_install(
     };
 
     let result = installer
-        .install(&InstallCtx {
+        .install(&InstallCtx::new(
             software,
             artifact,
-            fetched: &fetched,
-            install_root: base.path(),
-            staging_root: &base.path().join(".larder-staging"),
-            scope: Scope::Private,
-        })
+            &fetched,
+            base.path(),
+            &base.path().join(".larder-staging"),
+            Scope::Private,
+        ))
         .await;
 
     let requests = runner.requests.lock().expect("requests lock").clone();
@@ -275,14 +275,14 @@ async fn pkg_elevation_plan_declares_the_installer_program() {
     };
 
     let elevation = installer
-        .elevation_actions(&InstallCtx {
+        .elevation_actions(&InstallCtx::new(
             software,
             artifact,
-            fetched: &fetched,
-            install_root: base.path(),
-            staging_root: &base.path().join(".larder-staging"),
-            scope: Scope::Private,
-        })
+            &fetched,
+            base.path(),
+            &base.path().join(".larder-staging"),
+            Scope::Private,
+        ))
         .expect("elevation plan")
         .expect("pkg requires elevation");
 
