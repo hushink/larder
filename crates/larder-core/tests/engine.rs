@@ -235,6 +235,7 @@ async fn successful_install_emits_phases_in_order() {
             Phase::Installing,
             Phase::VerifyInstall,
             Phase::Committing,
+            Phase::Cleanup,
             Phase::Done,
         ]
     );
