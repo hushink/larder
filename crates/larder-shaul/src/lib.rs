@@ -11,14 +11,28 @@ use shaul::{
 /// Downloads artifacts through shaul's segmented download engine.
 pub struct ShaulFetcher {
     engine: DownloadEngine,
+    connections: usize,
 }
 
 impl ShaulFetcher {
     /// Builds a fetcher with its own shaul engine and task store.
     pub fn new(config: Config) -> Result<Self> {
+        Self::with_connections(config, 1)
+    }
+
+    /// Builds a fetcher that uses up to `connections` parallel connections per task.
+    pub fn with_connections(config: Config, connections: usize) -> Result<Self> {
         let (engine, _store) =
             shaul::default_engine(config).map_err(|error| Error::Fetch(error.to_string()))?;
-        Ok(Self { engine })
+        Ok(Self {
+            engine,
+            connections: connections.max(1),
+        })
+    }
+
+    /// The number of parallel connections each task may use.
+    pub fn connections(&self) -> usize {
+        self.connections
     }
 }
 
@@ -36,7 +50,7 @@ impl Fetcher for ShaulFetcher {
         std::fs::create_dir_all(&destination)?;
 
         let options = TaskOptions {
-            connections: Some(1),
+            connections: Some(self.connections),
             mirrors: request.artifact.source.mirrors.clone(),
             extract: Some(false),
             overwrite: true,
