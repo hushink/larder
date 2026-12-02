@@ -49,8 +49,8 @@ bash scripts/rust-license-files.sh check
 
 ## 3. 当前状态
 
-设计已于 2026-11-28 冻结。实现遵循严格 TDD；`cargo test --workspace` 当前 315 个测试全绿
-（2026-11-28，Windows 本机；Linux 目标对 `larder-core` / `larder-platform` 做交叉 check）。
+设计已于 2026-11-28 冻结。实现遵循严格 TDD；`cargo test --workspace` 当前全绿
+（2026-12-02，Windows 本机；Linux 目标对 `larder-core` / `larder-platform` 做交叉 check）。
 
 已实现：manifest 与签名、plan、Private/User/Machine 布局、内置安装器（archive.zip / tar.gz /
 tar.xz / appimage / windows.msi / windows.exe / windows.portable / macos.pkg / macos.dmg /
@@ -62,7 +62,12 @@ InPlace）、调度/协作锁/取消/journal 恢复、Restart Manager 占用进�
 `skip_artifacts`、`requires_system` 信息性警告、artifact 级 scope 覆盖（vendor 安装器）、
 `hmac`/`shims` 可选 feature（默认开启，关闭时安全拒绝）、`verify.size` 与实际文件比对
 （`Error::SizeMismatch`，optional 降级为警告）、Resume/Rollback/Abandon 崩溃恢复（journal v2）、
-可替换的 `Logger` / `Observer` 诊断 seam（默认 no-op，不绑定全局 logger/subscriber）。
+可替换的 `Logger` / `Observer` 诊断 seam（默认 no-op，不绑定全局 logger/subscriber）、
+下载中可取消（fetch 阶段监听 CancellationToken）、事件带 `install_id` 与 `Phase::Failed`、
+`Error::code()` 稳定错误码、默认 HTTPS 来源策略（`allow_insecure_transport` 显式放宽）、
+顶层 manifest 未知字段拒绝、归档压缩比限制、子进程输出有界捕获、`Manifest` 可序列化回 TOML、
+`InstallPlan::with_scope`、同步门面的 `install_many` 与三种恢复 API、Scheduler 锁表清理、
+`install_many` 基于 `JoinSet`（调用方 drop 即中止）、归档解压 `spawn_blocking`。
 
 目标过滤：`Manifest::plan_for(id, &[Target])` 按 `artifact.targets` 过滤并校验依赖闭包
 （空 targets 保留；依赖被过滤则拒绝）。Manifest 可用 `Manifest::builder()` /

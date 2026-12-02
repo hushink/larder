@@ -45,7 +45,7 @@ let manifest = Manifest::from_toml(toml_str)?;              // schema_version = 
 let manifest = Manifest::from_signed_toml(bytes, sig, keys)?; // verify raw bytes, then parse
 ```
 
-Manifests can also be built without TOML:
+Manifests can also be built without TOML, and any `Manifest` can be serialized back to TOML:
 
 ```rust
 use larder::{
@@ -155,6 +155,10 @@ Layout for every scope:
 - Windows: `%LOCALAPPDATA%\Larder` / `%ProgramData%\Larder`
 - Linux: `$XDG_DATA_HOME/larder` (or `~/.local/share/larder`) / `/opt/larder`
 - macOS: `~/Library/Application Support/Larder` / `/Library/Application Support/Larder`
+
+`InstallPlan::with_scope` lets the host choose the scope at runtime (for example an
+"install for all users" checkbox). The plan is re-validated on install, so `Private` still
+requires a private root.
 
 ## 4. Building a session
 
@@ -469,8 +473,10 @@ impl Installer for MyInstaller {
 ## 13. Events, progress, cancellation, scheduling
 
 - `EventSink::emit` is synchronous and must not block. Events carry `seq` (monotonic per job),
-  timestamp, `phase`, `severity` (`Info` / `Warning` / `Error`), software id, artifact id,
-  optional `message`, and optional progress.
+  timestamp, `phase`, `severity` (`Info` / `Warning` / `Error`), `install_id`, software id,
+  artifact id, optional `message`, and optional progress.
+- A failed job emits `Phase::Failed` before the error is returned. Cancellation emits
+  `Phase::Cancelled` and never `Phase::Failed`.
 - Codesign and other non-fatal problems are emitted as `Phase::Warning` events with a message and
   `EventSeverity::Warning`.
 - Ready-made adapters: `ChannelSink` (tokio mpsc), `BlockingChannelSink` (std mpsc), and
@@ -499,7 +505,7 @@ impl Installer for MyInstaller {
 |---|---|
 | `StdRootPolicy` | Platform default User/Machine roots. |
 | `StdRootLock::new()` | 30 s advisory lock at `<root>/.larder.lock`. |
-| `StdProcessRunner::new(timeout)` | Child process execution with timeout + output capture. |
+| `StdProcessRunner::new(timeout)` | Child process execution with timeout + bounded output capture (`with_output_limit`, default 64 KiB per stream). |
 | `StdElevationActionExecutor` | Executes envelope actions (run inside the elevated process). |
 | `StdKnownFolders` | `{appdata}`, `{local_appdata}`, `{home}` for user_data. |
 | `default_environment_store()` | Platform environment persistence store. |
@@ -510,16 +516,26 @@ impl Installer for MyInstaller {
 
 ## 15. Blocking facade
 
-`BlockingSession` owns a current-thread tokio runtime and exposes `install`, `install_with_elevation`,
-`resume_after_elevation`, `upgrade`, `upgrade_with`, `persist_environment`, `uninstall`,
-`uninstall_with_elevation`, and `resume_uninstall_after_elevation`. Do not call it from inside
-another tokio runtime on the same thread.
+`BlockingSession` owns a current-thread tokio runtime and mirrors the async API: `install`,
+`install_many`, `install_with_elevation`, `resume_after_elevation`, `upgrade`, `upgrade_with`,
+`persist_environment`, `uninstall`, `uninstall_with_elevation`,
+`resume_uninstall_after_elevation`, `resume_recovery`, `rollback_recovery`, and
+`abandon_recovery`. Do not call it from inside another tokio runtime on the same thread.
 
 ## 16. Errors
 
-`Error` is `#[non_exhaustive]` and includes plan/manifest, fetch, verify, approval, elevation,
-installer, receipt, conflict, unsupported, IO, cancelled, lock, recovery, and environment variants.
-`Display` is English and `source()` chains are preserved. Public APIs do not panic.
+`Error` is `#[non_exhaustive]` and includes plan/manifest, source, fetch, verify, approval,
+elevation, installer, receipt, conflict, unsupported, IO, cancelled, lock, recovery, and
+environment variants. `Display` is English and `source()` chains are preserved. Public APIs do
+not panic.
+
+Every variant has a stable `code()` (for example `"cancelled"`, `"verify_mismatch"`,
+`"approval_denied"`) for localization and metrics; codes never change for a released variant.
+
+Sources must use HTTPS by default. Plain HTTP and other schemes are rejected with
+`Error::Source` before any fetch unless the host opts in with
+`SessionBuilder::allow_insecure_transport(true)`. Artifacts with neither a URL nor a mirror fail
+`plan.validate()`.
 
 ## 17. Testing with larder-testkit
 

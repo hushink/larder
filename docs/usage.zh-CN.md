@@ -152,6 +152,9 @@ verify = { sha256 = "…", minisign = "<detached signature text>" }
 - Linux：`$XDG_DATA_HOME/larder`（或 `~/.local/share/larder`）/ `/opt/larder`
 - macOS：`~/Library/Application Support/Larder` / `/Library/Application Support/Larder`
 
+`InstallPlan::with_scope` 允许宿主在运行时选择 scope（例如"为所有用户安装"复选框）。计划会在
+安装时重新校验，因此 `Private` 仍要求 private root。
+
 ## 4. 构建 Session
 
 | Builder 方法 | 何时需要 | 用途 |
@@ -440,7 +443,10 @@ impl Installer for MyInstaller {
 ## 13. 事件、进度、取消、调度
 
 - `EventSink::emit` 同步且不得阻塞。事件携带 `seq`（每 Job 单调）、时间、`phase`、
-  `severity`（`Info` / `Warning` / `Error`）、software id、artifact id、可选 `message` 与可选进度。
+  `severity`（`Info` / `Warning` / `Error`）、`install_id`、software id、artifact id、
+  可选 `message` 与可选进度。
+- 失败的 Job 在返回错误前发出 `Phase::Failed`；取消发出 `Phase::Cancelled`，不会发
+  `Phase::Failed`。
 - codesign 等非致命问题以 `Phase::Warning` + `EventSeverity::Warning` + message 形式发出。
 - 现成适配器：`ChannelSink`（tokio mpsc）、`BlockingChannelSink`（std mpsc）、`CallbackSink`。
   UI 线程消费接收端；引擎从不等待 UI。
@@ -465,7 +471,7 @@ impl Installer for MyInstaller {
 |---|---|
 | `StdRootPolicy` | 平台默认 User/Machine 根。 |
 | `StdRootLock::new()` | `<root>/.larder.lock` 处的 30 秒 advisory 锁。 |
-| `StdProcessRunner::new(timeout)` | 子进程执行、超时与输出捕获。 |
+| `StdProcessRunner::new(timeout)` | 子进程执行、超时与有界输出捕获（`with_output_limit`，每流默认 64 KiB）。 |
 | `StdElevationActionExecutor` | 执行 envelope 动作（在提权进程中运行）。 |
 | `StdKnownFolders` | user_data 的 `{appdata}`、`{local_appdata}`、`{home}`。 |
 | `default_environment_store()` | 平台环境持久化存储。 |
@@ -476,16 +482,24 @@ impl Installer for MyInstaller {
 
 ## 15. 同步 facade
 
-`BlockingSession` 持有 current-thread tokio runtime，提供 `install`、`install_with_elevation`、
-`resume_after_elevation`、`upgrade`、`upgrade_with`、`persist_environment`、`uninstall`、
-`uninstall_with_elevation`、`resume_uninstall_after_elevation`。不要在同一个线程的另一个 tokio
-runtime 内调用它。
+`BlockingSession` 持有 current-thread tokio runtime，与异步 API 保持对称：`install`、
+`install_many`、`install_with_elevation`、`resume_after_elevation`、`upgrade`、`upgrade_with`、
+`persist_environment`、`uninstall`、`uninstall_with_elevation`、
+`resume_uninstall_after_elevation`、`resume_recovery`、`rollback_recovery`、`abandon_recovery`。
+不要在同一个线程的另一个 tokio runtime 内调用它。
 
 ## 16. 错误
 
-`Error` 为 `#[non_exhaustive]`，包含 plan/manifest、fetch、verify、approval、elevation、installer、
-receipt、conflict、unsupported、IO、cancelled、lock、recovery、environment 等变体。`Display`
-为英文；保留 `source()` 链。公开 API 不 panic。
+`Error` 为 `#[non_exhaustive]`，包含 plan/manifest、source、fetch、verify、approval、elevation、
+installer、receipt、conflict、unsupported、IO、cancelled、lock、recovery、environment 等变体。
+`Display` 为英文；保留 `source()` 链。公开 API 不 panic。
+
+每个变体都有稳定 `code()`（如 `"cancelled"`、`"verify_mismatch"`、`"approval_denied"`），
+用于本地化与指标；已发布变体的 code 不会改变。
+
+来源默认必须使用 HTTPS。HTTP 与其他 scheme 会在任何 fetch 之前以 `Error::Source` 拒绝，
+除非宿主用 `SessionBuilder::allow_insecure_transport(true)` 显式开启。既无 url 也无 mirror 的
+artifact 会在 `plan.validate()` 中失败。
 
 ## 17. 使用 larder-testkit 测试
 
