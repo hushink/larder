@@ -112,7 +112,7 @@ struct Fixture {
     session: Session,
 }
 
-fn fixture(bytes: &[u8], with_failing: bool) -> Fixture {
+fn fixture(bytes: &[u8], with_failing: bool, auto_rollback: bool) -> Fixture {
     let work = tempfile::tempdir().expect("work dir");
     let receipts = tempfile::tempdir().expect("receipt dir");
     let install_root = tempfile::tempdir().expect("install root");
@@ -133,7 +133,7 @@ fn fixture(bytes: &[u8], with_failing: bool) -> Fixture {
         )
         .work_dir(work.path());
     if with_failing {
-        builder = builder.auto_rollback(false);
+        builder = builder.auto_rollback(auto_rollback);
     }
 
     Fixture {
@@ -157,7 +157,7 @@ fn plan(fixture: &Fixture, zip_hash: &str, with_failing: bool) -> larder::Instal
 async fn successful_archives_are_staged_then_moved_and_the_staging_root_is_removed() {
     let bytes = zip_bytes();
     let hash = sha256_hex(&bytes);
-    let fixture = fixture(&bytes, false);
+    let fixture = fixture(&bytes, false, false);
 
     fixture
         .session
@@ -177,7 +177,7 @@ async fn successful_archives_are_staged_then_moved_and_the_staging_root_is_remov
 async fn a_failed_job_keeps_its_staging_root_for_recovery() {
     let bytes = zip_bytes();
     let hash = sha256_hex(&bytes);
-    let fixture = fixture(&bytes, true);
+    let fixture = fixture(&bytes, true, false);
 
     fixture
         .session
@@ -220,7 +220,7 @@ async fn a_failed_job_keeps_its_staging_root_for_recovery() {
 async fn abandon_removes_the_staging_root_without_touching_files() {
     let bytes = zip_bytes();
     let hash = sha256_hex(&bytes);
-    let fixture = fixture(&bytes, true);
+    let fixture = fixture(&bytes, true, false);
 
     fixture
         .session
@@ -245,5 +245,33 @@ async fn abandon_removes_the_staging_root_without_touching_files() {
     assert!(
         install_root.join("app").join("hello.txt").exists(),
         "abandon must not touch installed files"
+    );
+}
+
+#[tokio::test]
+async fn auto_rollback_also_removes_the_staging_root_after_a_failure() {
+    let bytes = zip_bytes();
+    let hash = sha256_hex(&bytes);
+    let fixture = fixture(&bytes, true, true);
+
+    fixture
+        .session
+        .install(plan(&fixture, &hash, true))
+        .await
+        .expect_err("the custom installer fails");
+
+    let install_root = fixture.install_root.path().join("demo-app").join("1.0.0");
+    assert!(
+        !install_root.join(".larder-staging").exists(),
+        "auto rollback must remove the staging root"
+    );
+    assert!(
+        fixture
+            .store
+            .orphan_journals()
+            .await
+            .expect("journals")
+            .is_empty(),
+        "auto rollback must clear the journal"
     );
 }

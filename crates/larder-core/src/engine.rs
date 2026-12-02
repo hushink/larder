@@ -2230,6 +2230,8 @@ impl Session {
             return;
         }
 
+        let _ = std::fs::remove_dir_all(install_root.join(".larder-staging"));
+
         if let Some(store) = &self.receipt_store
             && let Err(error) = store.clear_journal(&journal.install_id).await
         {
