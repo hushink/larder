@@ -64,5 +64,7 @@ pub use sinks::{BlockingChannelSink, CallbackSink, ChannelSink};
 pub use telemetry::{
     LogLevel, LogRecord, Logger, NoopLogger, NoopObserver, Observation, ObservationPhase, Observer,
 };
+#[cfg(feature = "tracing")]
+pub use telemetry::{TracingLogger, TracingObserver};
 pub use tokio_util::sync::CancellationToken;
 pub use user_data::{UserDataBroker, UserDataCtx, UserDataDecision};

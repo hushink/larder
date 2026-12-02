@@ -86,3 +86,88 @@ pub struct NoopObserver;
 impl Observer for NoopObserver {
     fn observe(&self, _observation: Observation<'_>) {}
 }
+
+#[cfg(feature = "tracing")]
+use std::sync::Arc;
+
+/// A [`Logger`] that forwards records to `tracing`.
+///
+/// The library never installs a global subscriber; the host decides how tracing
+/// events are collected.
+#[cfg(feature = "tracing")]
+#[derive(Debug, Clone, Copy, Default)]
+pub struct TracingLogger;
+
+#[cfg(feature = "tracing")]
+impl Logger for TracingLogger {
+    fn log(&self, record: LogRecord<'_>) {
+        macro_rules! emit {
+            ($level:expr) => {
+                tracing::event!(
+                    target: "larder",
+                    $level,
+                    component = record.target,
+                    message = record.message,
+                    software_id = ?record.software_id,
+                    install_id = ?record.install_id,
+                    artifact_id = ?record.artifact_id,
+                )
+            };
+        }
+
+        match record.level {
+            LogLevel::Trace => emit!(tracing::Level::TRACE),
+            LogLevel::Debug => emit!(tracing::Level::DEBUG),
+            LogLevel::Info => emit!(tracing::Level::INFO),
+            LogLevel::Warn => emit!(tracing::Level::WARN),
+            LogLevel::Error => emit!(tracing::Level::ERROR),
+        }
+    }
+}
+
+/// An [`Observer`] that forwards observations to `tracing` as debug events.
+#[cfg(feature = "tracing")]
+#[derive(Debug, Clone, Copy, Default)]
+pub struct TracingObserver;
+
+#[cfg(feature = "tracing")]
+impl Observer for TracingObserver {
+    fn observe(&self, observation: Observation<'_>) {
+        tracing::event!(
+            target: "larder.observe",
+            tracing::Level::DEBUG,
+            name = observation.name,
+            phase = ?observation.phase,
+            software_id = ?observation.software_id,
+            install_id = ?observation.install_id,
+            artifact_id = ?observation.artifact_id,
+            elapsed_ms = observation
+                .elapsed
+                .map(|elapsed| elapsed.as_millis() as u64)
+                .unwrap_or(0),
+            error = ?observation.error,
+        );
+    }
+}
+
+/// Installs [`TracingLogger`] when the `tracing` feature is enabled.
+#[cfg(feature = "tracing")]
+pub(crate) fn default_logger() -> Option<Arc<dyn Logger>> {
+    Some(Arc::new(TracingLogger))
+}
+
+#[cfg(not(feature = "tracing"))]
+pub(crate) fn default_logger() -> Option<std::sync::Arc<dyn Logger>> {
+    None
+}
+
+/// Installs [`TracingObserver`] when the `tracing` feature is enabled.
+#[cfg(feature = "tracing")]
+pub(crate) fn default_observer() -> Option<Arc<dyn Observer>> {
+    Some(Arc::new(TracingObserver))
+}
+
+#[cfg(not(feature = "tracing"))]
+pub(crate) fn default_observer() -> Option<std::sync::Arc<dyn Observer>> {
+    None
+}
