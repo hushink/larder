@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0](https://github.com/hushink/larder/compare/larder-platform-v0.1.1...larder-platform-v0.2.0) - 2026-12-02
+
+### Added
+
+- *(platform)* cap captured process output
+
+### Fixed
+
+- *(platform)* hide the taskkill helper window
+
 ## [0.1.0](https://github.com/hushink/larder/releases/tag/larder-platform-v0.1.0) - 2026-11-29
 
 ### Added
