@@ -341,6 +341,25 @@ let outcome = session.upgrade_with(plan, UpgradeStrategy::VendorManaged).await?;
 - 同一 root 有多个活动版本 → `Error::Unsupported`，需调用方先清理。
 - 旧版本退役失败会记录在 `PreviousVersion { removed: false, error: Some(..) }`，新版本保持已安装。
   `PreviousVersion::processes_using` 报告占用旧文件的进程。
+- 提权升级：安装需要特权时，`upgrade_with_elevation(plan, strategy)` 返回
+  `UpgradeElevationOutcome::AwaitingElevation(UpgradeInstallHandoff)`。调用方用
+  `Engine::execute_elevation` 执行 envelope 后调用
+  `resume_upgrade_after_elevation(handoff, result)`。handoff 只保存旧回执 id 与版本号，不保存
+  完整回执；恢复时重新读取回执库，仅当旧版本仍然活动才退役。若已不活动，升级仍然完成，并通过
+  `PreviousVersion { removed: false, error: Some(..) }` 告知原因。作业被取消时恢复返回
+  `Error::Cancelled`。
+
+```rust
+match session.upgrade_with_elevation(plan, UpgradeStrategy::SideBySide).await? {
+    UpgradeElevationOutcome::Done(done) => { /* 旧版本已退役 */ }
+    UpgradeElevationOutcome::AwaitingElevation(handoff) => {
+        let envelope = handoff.envelope().clone();
+        // 宿主以管理员身份重启自身，并用 execute_elevation(&envelope, executor) 执行。
+        let result = /* 提权进程返回的 ElevationResult */;
+        let done = session.resume_upgrade_after_elevation(*handoff, result).await?;
+    }
+}
+```
 
 ## 9. 卸载
 
@@ -500,7 +519,7 @@ impl Installer for MyInstaller {
 
 `BlockingSession` 持有 current-thread tokio runtime，与异步 API 保持对称：`install`、
 `install_many`、`install_many_with_elevation`、`install_with_elevation`、`resume_after_elevation`、
-`upgrade`、`upgrade_with`、
+`upgrade`、`upgrade_with`、`upgrade_with_elevation`、`resume_upgrade_after_elevation`、
 `persist_environment`、`uninstall`、`uninstall_with_elevation`、
 `resume_uninstall_after_elevation`、`resume_recovery`、`rollback_recovery`、`abandon_recovery`。
 不要在同一个线程的另一个 tokio runtime 内调用它。

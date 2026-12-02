@@ -28,8 +28,9 @@ crate.
   the same thread; create the blocking session on a dedicated thread instead.
 - The runtime is current-thread, so all async work of a call runs on the
   calling thread and needs no `Send` futures.
-- Elevation and uninstall handoffs use the same blocking wrappers
-  (`install_with_elevation`, `resume_after_elevation`, `uninstall_with_elevation`,
+- Elevation, upgrade, and uninstall handoffs use the same blocking wrappers
+  (`install_with_elevation`, `resume_after_elevation`, `upgrade_with_elevation`,
+  `resume_upgrade_after_elevation`, `uninstall_with_elevation`,
   `resume_uninstall_after_elevation`).
 
 ## Documentation

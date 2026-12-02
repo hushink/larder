@@ -56,7 +56,8 @@ bash scripts/rust-license-files.sh check
 tar.xz / appimage / windows.msi / windows.exe / windows.portable / macos.pkg / macos.dmg /
 linux.deb / linux.rpm / custom）、审批与风险策略、提权安装与提权卸载挂起协议、回执 + 每 root
 索引 + 可选 HMAC、环境持久化与回退、user_data 卸载规则、升级（SideBySide / VendorManaged /
-InPlace）、调度/协作锁/取消/journal 恢复、Restart Manager 占用进程查询、macOS codesign 校验策略
+InPlace）与升级提权挂起/恢复（`upgrade_with_elevation` / `resume_upgrade_after_elevation`，
+handoff 只存旧回执 id，恢复时重新校验活动版本）、调度/协作锁/取消/journal 恢复、Restart Manager 占用进程查询、macOS codesign 校验策略
 （Enforce/Warn/Skip）、macOS quarantine 剥除（默认保留、`SecurityAttributeChange` 审批、
 仅 DMG 产物）、shims/expose（`<install_root>/bin` + PATH）、`optional` 失败降级与
 `skip_artifacts`、`requires_system` 信息性警告、artifact 级 scope 覆盖（vendor 安装器）、
