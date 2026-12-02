@@ -971,21 +971,37 @@ impl Session {
         JobHandle { id, cancel, task }
     }
 
+    async fn install_job(
+        &self,
+        plan: InstallPlan,
+        install_id: Option<String>,
+        cancel: CancellationToken,
+        refuse_elevation: bool,
+    ) -> Result<InstallOutcome> {
+        let root_key = self.root_lock_key(&plan);
+        let _guard = self
+            .begin_job(Some(plan.software().id.as_str()), root_key.as_deref(), true)
+            .await?;
+
+        self.run_job(
+            plan,
+            refuse_elevation,
+            JobKind::Fresh,
+            None,
+            None,
+            install_id,
+            cancel,
+        )
+        .await
+    }
+
     async fn install_with_token(
         &self,
         plan: InstallPlan,
         install_id: Option<String>,
         cancel: CancellationToken,
     ) -> Result<Outcome> {
-        let root_key = self.root_lock_key(&plan);
-        let _guard = self
-            .begin_job(Some(plan.software().id.as_str()), root_key.as_deref(), true)
-            .await?;
-
-        match self
-            .run_job(plan, true, JobKind::Fresh, None, None, install_id, cancel)
-            .await?
-        {
+        match self.install_job(plan, install_id, cancel, true).await? {
             InstallOutcome::Done(outcome) => Ok(outcome),
             InstallOutcome::AwaitingElevation(_) => Err(Error::Internal(
                 "install refused elevation but received a handoff".to_owned(),
@@ -1134,21 +1150,8 @@ impl Session {
 
     /// Runs one install plan, suspending instead of failing when elevation is required.
     pub async fn install_with_elevation(&self, plan: InstallPlan) -> Result<InstallOutcome> {
-        let root_key = self.root_lock_key(&plan);
-        let _guard = self
-            .begin_job(Some(plan.software().id.as_str()), root_key.as_deref(), true)
-            .await?;
-
-        self.run_job(
-            plan,
-            false,
-            JobKind::Fresh,
-            None,
-            None,
-            None,
-            self.cancel.clone(),
-        )
-        .await
+        self.install_job(plan, None, self.cancel.clone(), false)
+            .await
     }
 
     /// Runs several install plans concurrently, preserving input order in the results.
@@ -1169,6 +1172,58 @@ impl Session {
 
         // Dropping this future aborts every job still in flight.
         let mut results: Vec<Option<Result<Outcome>>> = (0..count).map(|_| None).collect();
+        while let Some(joined) = set.join_next_with_id().await {
+            match joined {
+                Ok((id, result)) => {
+                    if let Some(index) = index_by_id.remove(&id) {
+                        results[index] = Some(result);
+                    }
+                }
+                Err(error) => {
+                    if let Some(index) = index_by_id.remove(&error.id()) {
+                        results[index] =
+                            Some(Err(Error::Internal(format!("install job failed: {error}"))));
+                    }
+                }
+            }
+        }
+
+        results
+            .into_iter()
+            .map(|result| {
+                result.unwrap_or_else(|| {
+                    Err(Error::Internal(
+                        "install job did not report a result".to_owned(),
+                    ))
+                })
+            })
+            .collect()
+    }
+
+    /// Runs several install plans concurrently, suspending each plan that needs
+    /// elevation instead of failing it.
+    ///
+    /// Every result is either `Done` or `AwaitingElevation`; the caller executes
+    /// each handoff and resumes it through [`Session::resume_after_elevation`].
+    pub async fn install_many_with_elevation(
+        &self,
+        plans: Vec<InstallPlan>,
+    ) -> Vec<Result<InstallOutcome>> {
+        let count = plans.len();
+        let mut set = tokio::task::JoinSet::new();
+        let mut index_by_id = HashMap::with_capacity(count);
+
+        for (index, plan) in plans.into_iter().enumerate() {
+            let session = self.clone();
+            let cancel = self.cancel.clone();
+            let id = set
+                .spawn(async move { session.install_job(plan, None, cancel, false).await })
+                .id();
+            index_by_id.insert(id, index);
+        }
+
+        // Dropping this future aborts every job still in flight.
+        let mut results: Vec<Option<Result<InstallOutcome>>> = (0..count).map(|_| None).collect();
         while let Some(joined) = set.join_next_with_id().await {
             match joined {
                 Ok((id, result)) => {
