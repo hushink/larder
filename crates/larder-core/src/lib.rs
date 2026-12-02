@@ -12,6 +12,7 @@ mod environment;
 mod error;
 mod folders;
 mod hash;
+mod local_fetcher;
 mod manifest;
 mod model;
 mod plan;
@@ -34,14 +35,15 @@ pub use engine::{
     ApprovalBroker, ApprovalDecision, ApprovalRequest, CodesignPolicy, Conflict, ConflictDecision,
     ConflictResolver, ElevationHandoff, ElevationUninstallOutcome, Event, EventSeverity, EventSink,
     FetchRequest, FetchedArtifact, Fetcher, InstallCtx, InstallOutcome, InstalledArtifact,
-    InstalledFile, InstalledPaths, Installer, InstallerFactory, Outcome, PersistOutcome, Phase,
-    PreviousVersion, ProcessInspector, ProcessUsage, Progress, ProgressSink, QuarantineCtx,
-    RollbackReport, Session, SessionBuilder, SignatureReport, SignatureStatus, UninstallCtx,
-    UninstallHandoff, UninstallOutcome, UpgradeOutcome, UpgradeStrategy, VerifyCtx,
+    InstalledFile, InstalledPaths, Installer, InstallerFactory, JobHandle, JobId, Outcome,
+    PersistOutcome, Phase, PreviousVersion, ProcessInspector, ProcessUsage, Progress, ProgressSink,
+    QuarantineCtx, RollbackReport, Session, SessionBuilder, SignatureReport, SignatureStatus,
+    UninstallCtx, UninstallHandoff, UninstallOutcome, UpgradeOutcome, UpgradeStrategy, VerifyCtx,
 };
 pub use environment::{EnvironmentPlan, EnvironmentStore};
-pub use error::{Error, Result};
+pub use error::{Error, ManifestError, Result};
 pub use folders::KnownFolders;
+pub use local_fetcher::LocalFetcher;
 pub use manifest::{
     AppImageSpec, ArchiveTarGzSpec, ArchiveTarXzSpec, ArchiveZipSpec, Artifact, CustomSpec,
     EnvironmentSpec, ExeTemplate, ExposeSpec, InstallerSpec, LinuxDebSpec, LinuxRpmSpec,
@@ -62,5 +64,7 @@ pub use sinks::{BlockingChannelSink, CallbackSink, ChannelSink};
 pub use telemetry::{
     LogLevel, LogRecord, Logger, NoopLogger, NoopObserver, Observation, ObservationPhase, Observer,
 };
+#[cfg(feature = "tracing")]
+pub use telemetry::{TracingLogger, TracingObserver};
 pub use tokio_util::sync::CancellationToken;
 pub use user_data::{UserDataBroker, UserDataCtx, UserDataDecision};

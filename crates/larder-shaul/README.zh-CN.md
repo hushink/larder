@@ -13,6 +13,7 @@ use larder::Session;
 use larder_shaul::ShaulFetcher;
 
 let fetcher = ShaulFetcher::new(shaul::Config::default())?;
+// 或启用分段下载：ShaulFetcher::with_connections(config, 4)?
 let session = Session::builder()
     .fetcher(Arc::new(fetcher))
     .build()?;

@@ -152,14 +152,18 @@ verify = { sha256 = "…", minisign = "<detached signature text>" }
 - Linux：`$XDG_DATA_HOME/larder`（或 `~/.local/share/larder`）/ `/opt/larder`
 - macOS：`~/Library/Application Support/Larder` / `/Library/Application Support/Larder`
 
+`InstallPlan::with_scope` 允许宿主在运行时选择 scope（例如"为所有用户安装"复选框）。计划会在
+安装时重新校验，因此 `Private` 仍要求 private root。
+
 ## 4. 构建 Session
 
 | Builder 方法 | 何时需要 | 用途 |
 |---|---|---|
-| `fetcher(Arc<dyn Fetcher>)` | 安装 | 下载 artifact（`larder-shaul` 或自定义）。 |
+| `fetcher(Arc<dyn Fetcher>)` | 安装 | 下载 artifact（`larder-shaul`、用于 `file://` 的 `LocalFetcher`（需 `allow_insecure_transport`）或自定义）。 |
 | `work_dir(path)` | 安装 | staging 目录。 |
 | `installer(Arc<dyn Installer>)` | 安装 | 注册 kind；manifest 用到的 kind 都要注册。 |
 | `installer_factory(Arc<dyn InstallerFactory>)` | 可选 | 无匹配已注册安装器时兜底。 |
+| `auto_rollback(bool)` | 可选 | 安装阶段失败时回滚本次已装文件（默认关闭）。 |
 | `receipt_store(Arc<dyn ReceiptStore>)` | 回执、卸载、升级守卫 | 默认 `JsonReceiptStore`。 |
 | `root_policy(Arc<dyn RootPolicy>)` | User/Machine | `StdRootPolicy`。 |
 | `root_lock(Arc<dyn RootLock>)` | 可选 | `StdRootLock` 提供跨进程 advisory 锁。 |
@@ -440,10 +444,27 @@ impl Installer for MyInstaller {
 ## 13. 事件、进度、取消、调度
 
 - `EventSink::emit` 同步且不得阻塞。事件携带 `seq`（每 Job 单调）、时间、`phase`、
-  `severity`（`Info` / `Warning` / `Error`）、software id、artifact id、可选 `message` 与可选进度。
+  `severity`（`Info` / `Warning` / `Error`）、`install_id`、software id、artifact id、
+  可选 `message` 与可选进度。
+- 失败的 Job 在返回错误前发出 `Phase::Failed`；取消发出 `Phase::Cancelled`，不会发
+  `Phase::Failed`。
+- 阶段遵循文档化流程：`Preflight`、`Fetching`、`Verifying`、`Staging`、`AwaitingApproval`、
+  `AwaitingElevation`、`Installing`、`VerifyInstall`、`Committing`、`Cleanup`、`Done`；
+  卸载发出 `Uninstalling`、`Cleanup`、`Done`。`Warning`、`Failed`、`Cancelled`、
+  `RecoveryRequired` 为带外阶段。
+- `Session::start(plan)` 返回 `JobHandle`，其 `id()` 即 install id。调用
+  `JobHandle::cancel()` 只停止该作业；会话级取消仍会停止所有作业。丢弃句柄不会取消作业。
+  `start` 必须在 tokio runtime 内调用。
 - codesign 等非致命问题以 `Phase::Warning` + `EventSeverity::Warning` + message 形式发出。
+  警告事件带稳定 `code`（`requires_system`、`signature_warning`、`optional_skipped`）；
+  `message` 为英文 fallback。
+- `ApprovalRequest.summary_code` 标识审批类别（`install`、`uninstall`、
+  `persist_environment`、`rollback_recovery`、`user_data_delete`）；`summary` 为英文
+  fallback。风险项已由 `RiskKind` 结构化。
 - 现成适配器：`ChannelSink`（tokio mpsc）、`BlockingChannelSink`（std mpsc）、`CallbackSink`。
   UI 线程消费接收端；引擎从不等待 UI。
+- 启用 `tracing` feature 时，若宿主未显式配置，Session 会默认注入 `TracingLogger` 与
+  `TracingObserver`，把记录转发到 `tracing`，但仍不安装全局 subscriber。
 - `Logger` 与 `Observer` 是可替换的诊断 seam（`SessionBuilder::logger` / `observer`），
   默认 no-op。日志记录带 level、target、message 与 software/install/artifact id；
   观测是 span（`started`/`finished`/`failed`），带耗时与错误摘要。两者都不包含文件内容
@@ -465,7 +486,7 @@ impl Installer for MyInstaller {
 |---|---|
 | `StdRootPolicy` | 平台默认 User/Machine 根。 |
 | `StdRootLock::new()` | `<root>/.larder.lock` 处的 30 秒 advisory 锁。 |
-| `StdProcessRunner::new(timeout)` | 子进程执行、超时与输出捕获。 |
+| `StdProcessRunner::new(timeout)` | 子进程执行、超时与有界输出捕获（`with_output_limit`，每流默认 64 KiB）。 |
 | `StdElevationActionExecutor` | 执行 envelope 动作（在提权进程中运行）。 |
 | `StdKnownFolders` | user_data 的 `{appdata}`、`{local_appdata}`、`{home}`。 |
 | `default_environment_store()` | 平台环境持久化存储。 |
@@ -476,16 +497,28 @@ impl Installer for MyInstaller {
 
 ## 15. 同步 facade
 
-`BlockingSession` 持有 current-thread tokio runtime，提供 `install`、`install_with_elevation`、
-`resume_after_elevation`、`upgrade`、`upgrade_with`、`persist_environment`、`uninstall`、
-`uninstall_with_elevation`、`resume_uninstall_after_elevation`。不要在同一个线程的另一个 tokio
-runtime 内调用它。
+`BlockingSession` 持有 current-thread tokio runtime，与异步 API 保持对称：`install`、
+`install_many`、`install_many_with_elevation`、`install_with_elevation`、`resume_after_elevation`、
+`upgrade`、`upgrade_with`、
+`persist_environment`、`uninstall`、`uninstall_with_elevation`、
+`resume_uninstall_after_elevation`、`resume_recovery`、`rollback_recovery`、`abandon_recovery`。
+不要在同一个线程的另一个 tokio runtime 内调用它。
 
 ## 16. 错误
 
-`Error` 为 `#[non_exhaustive]`，包含 plan/manifest、fetch、verify、approval、elevation、installer、
-receipt、conflict、unsupported、IO、cancelled、lock、recovery、environment 等变体。`Display`
-为英文；保留 `source()` 链。公开 API 不 panic。
+`Error` 为 `#[non_exhaustive]`，包含 plan/manifest、source、fetch、verify、approval、elevation、
+installer、receipt、conflict、unsupported、IO、cancelled、lock、recovery、environment 等变体。
+`Display` 为英文；保留 `source()` 链。公开 API 不 panic。
+
+每个变体都有稳定 `code()`（如 `"cancelled"`、`"verify_mismatch"`、`"approval_denied"`），
+用于本地化与指标；已发布变体的 code 不会改变。
+
+manifest 解析失败以 `Error::Manifest(ManifestError)` 呈现。TOML 错误保留在 `source()` 链中，
+因此升级 TOML crate 不构成公共 API 变更。
+
+来源默认必须使用 HTTPS。HTTP 与其他 scheme 会在任何 fetch 之前以 `Error::Source` 拒绝，
+除非宿主用 `SessionBuilder::allow_insecure_transport(true)` 显式开启。既无 url 也无 mirror 的
+artifact 会在 `plan.validate()` 中失败。
 
 ## 17. 使用 larder-testkit 测试
 
@@ -495,7 +528,8 @@ receipt、conflict、unsupported、IO、cancelled、lock、recovery、environmen
 ## 18. 0.1.0 状态与限制
 
 Cargo feature：`hmac`（回执 + 提权 envelope MAC）与 `shims`（`expose` → `<install_root>/bin`）
-默认开启。`--no-default-features` 时：`with_hmac_key` / `with_mac` 从 API 消失；带
+默认开启。`tracing` 为可选 feature，默认关闭；开启时若宿主未提供自己的 `Logger` / `Observer`，
+Session 会把诊断记录转发到 `tracing`。`--no-default-features` 时：`with_hmac_key` / `with_mac` 从 API 消失；带
 `receipt.mac` 的回执与带 MAC 的 envelope 一律拒绝而非信任；任何非空 `expose` 使
 `plan.validate()` 返回 `Error::Unsupported`。
 
@@ -515,7 +549,8 @@ artifact 的文件/目录与当时的哈希。v1 journal 加载后这些字段�
 已实现：manifest/签名、plan、scope/布局、§2.3 的安装器、审批、提权安装/卸载、回执/索引/HMAC、
 环境持久化/回退、user_data 规则、升级（SideBySide/VendorManaged/InPlace）、调度/锁/取消、journal v2
 崩溃恢复（resume/rollback/abandon）、占用进程查询、optional artifact + `skip_artifacts`、信息性
-`requires_system`、vendor artifact 级 `scope`、`hmac`/`shims` feature 门控。
+`requires_system`、vendor artifact 级 `scope`、`hmac`/`shims` feature 门控、
+staging（`<install_root>/.larder-staging`，记录在 journal 中）与可选的自动回滚。
 
 尚未实现（保留或拒绝）：
 
@@ -524,3 +559,6 @@ artifact 的文件/目录与当时的哈希。v1 journal 加载后这些字段�
 - `upgrade` 不会为提权挂起；需要特权安装动作的计划会以 `Error::Elevation` 失败。
 - 持久环境仅支持 User scope。
 - vendor 卸载描述符仅覆盖 MSI 与 Machine deb/rpm。
+- 自动回滚是显式选项（`SessionBuilder::auto_rollback`），默认关闭；开启后安装阶段失败会删除
+  journal 仍能证明的文件并清除 journal。可能拥有系统状态的 vendor 安装绝不自动回滚；任何
+  无法删除的文件都会保留 journal 以便手动恢复。

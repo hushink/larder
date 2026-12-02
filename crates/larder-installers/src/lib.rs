@@ -44,6 +44,10 @@ pub struct ArchiveLimits {
     pub max_entries: u64,
     pub max_file_size: u64,
     pub max_total_size: u64,
+    /// Maximum expansion ratio for a single entry above `compression_ratio_min_size`.
+    pub max_compression_ratio: u64,
+    /// Entries at or below this size skip the compression-ratio check.
+    pub compression_ratio_min_size: u64,
 }
 
 impl Default for ArchiveLimits {
@@ -52,6 +56,8 @@ impl Default for ArchiveLimits {
             max_entries: 100_000,
             max_file_size: 8 * 1024 * 1024 * 1024,
             max_total_size: 16 * 1024 * 1024 * 1024,
+            max_compression_ratio: 100,
+            compression_ratio_min_size: 64 * 1024 * 1024,
         }
     }
 }
@@ -93,13 +99,22 @@ impl Installer for ArchiveZipInstaller {
             None => ctx.install_root.to_path_buf(),
         };
 
-        let (files, directories) = extract(
-            &ctx.fetched.path,
-            &destination,
-            ctx.install_root,
-            spec.strip_components as usize,
-            &self.limits,
-        )?;
+        // Extraction is CPU and disk bound; run it off the async runtime so a
+        // large archive cannot starve the host's other tasks. The archive is
+        // unpacked into the job's staging root first and moved into place only
+        // after every entry passed its checks.
+        let archive_path = ctx.fetched.path.clone();
+        let staging = ctx.staging_root.join(&ctx.artifact.id);
+        let strip_components = spec.strip_components as usize;
+        let limits = self.limits.clone();
+        let (files, directories) = tokio::task::spawn_blocking(move || {
+            std::fs::create_dir_all(&staging)?;
+            let (files, directories) =
+                extract(&archive_path, &staging, &staging, strip_components, &limits)?;
+            move_staged(&staging, &destination, &files, &directories)
+        })
+        .await
+        .map_err(|error| Error::Archive(format!("zip extraction task failed: {error}")))??;
 
         Ok(InstalledArtifact {
             artifact_id: ctx.artifact.id.clone(),
@@ -110,6 +125,69 @@ impl Installer for ArchiveZipInstaller {
             directories,
         })
     }
+}
+
+/// Moves everything under `staging` into `destination` and maps the staged
+/// paths to their final locations.
+pub(crate) fn move_staged(
+    staging: &Path,
+    destination: &Path,
+    files: &[PathBuf],
+    directories: &[PathBuf],
+) -> Result<(Vec<PathBuf>, Vec<PathBuf>)> {
+    let destination_existed = destination.exists();
+    std::fs::create_dir_all(destination)?;
+    move_tree(staging, destination)?;
+
+    let map = |path: &PathBuf| {
+        path.strip_prefix(staging)
+            .map(|relative| destination.join(relative))
+            .map_err(|_| {
+                Error::Archive(format!(
+                    "staged path `{}` is outside the staging root",
+                    path.display()
+                ))
+            })
+    };
+    let files = files.iter().map(map).collect::<Result<Vec<_>>>()?;
+    let mut directories = directories.iter().map(map).collect::<Result<Vec<_>>>()?;
+    if !destination_existed {
+        directories.push(destination.to_path_buf());
+    }
+
+    Ok((files, directories))
+}
+
+fn move_tree(source: &Path, destination: &Path) -> Result<()> {
+    for entry in std::fs::read_dir(source)? {
+        let entry = entry?;
+        move_entry(&entry.path(), &destination.join(entry.file_name()))?;
+    }
+    std::fs::remove_dir(source)?;
+    Ok(())
+}
+
+fn move_entry(from: &Path, to: &Path) -> Result<()> {
+    let metadata = std::fs::symlink_metadata(from)?;
+    if metadata.is_dir() {
+        std::fs::create_dir_all(to).map_err(|error| {
+            Error::Archive(format!("cannot create `{}`: {error}", to.display()))
+        })?;
+        move_tree(from, to)?;
+        return Ok(());
+    }
+
+    if let Ok(existing) = std::fs::symlink_metadata(to) {
+        if existing.is_dir() {
+            return Err(Error::Archive(format!(
+                "cannot replace directory `{}` with a file",
+                to.display()
+            )));
+        }
+        std::fs::remove_file(to)?;
+    }
+    std::fs::rename(from, to)?;
+    Ok(())
 }
 
 fn extract(
@@ -244,6 +322,18 @@ fn check_limits(archive: &mut ZipArchive<std::fs::File>, limits: &ArchiveLimits)
             return Err(Error::Archive(format!(
                 "zip entry `{name}` is {size} bytes; limit is {}",
                 limits.max_file_size
+            )));
+        }
+
+        let compressed = entry.compressed_size();
+        if size > limits.compression_ratio_min_size
+            && compressed > 0
+            && size / compressed > limits.max_compression_ratio
+        {
+            return Err(Error::Archive(format!(
+                "zip entry `{name}` has a compression ratio of {}:1; limit is {}:1",
+                size / compressed,
+                limits.max_compression_ratio
             )));
         }
 

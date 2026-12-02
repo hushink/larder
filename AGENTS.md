@@ -49,8 +49,8 @@ bash scripts/rust-license-files.sh check
 
 ## 3. 当前状态
 
-设计已于 2026-11-28 冻结。实现遵循严格 TDD；`cargo test --workspace` 当前 315 个测试全绿
-（2026-11-28，Windows 本机；Linux 目标对 `larder-core` / `larder-platform` 做交叉 check）。
+设计已于 2026-11-28 冻结。实现遵循严格 TDD；`cargo test --workspace` 当前全绿
+（2026-12-02，Windows 本机；Linux 目标对 `larder-core` / `larder-platform` 做交叉 check）。
 
 已实现：manifest 与签名、plan、Private/User/Machine 布局、内置安装器（archive.zip / tar.gz /
 tar.xz / appimage / windows.msi / windows.exe / windows.portable / macos.pkg / macos.dmg /
@@ -62,7 +62,21 @@ InPlace）、调度/协作锁/取消/journal 恢复、Restart Manager 占用进�
 `skip_artifacts`、`requires_system` 信息性警告、artifact 级 scope 覆盖（vendor 安装器）、
 `hmac`/`shims` 可选 feature（默认开启，关闭时安全拒绝）、`verify.size` 与实际文件比对
 （`Error::SizeMismatch`，optional 降级为警告）、Resume/Rollback/Abandon 崩溃恢复（journal v2）、
-可替换的 `Logger` / `Observer` 诊断 seam（默认 no-op，不绑定全局 logger/subscriber）。
+可替换的 `Logger` / `Observer` 诊断 seam（默认 no-op，不绑定全局 logger/subscriber）、
+下载中可取消（fetch 阶段监听 CancellationToken）、事件带 `install_id` 与 `Phase::Failed`、
+`Error::code()` 稳定错误码、默认 HTTPS 来源策略（`allow_insecure_transport` 显式放宽）、
+顶层 manifest 未知字段拒绝、归档压缩比限制、子进程输出有界捕获、`Manifest` 可序列化回 TOML、
+`InstallPlan::with_scope`、同步门面的 `install_many` 与三种恢复 API、Scheduler 锁表清理、
+`install_many` 基于 `JoinSet`（调用方 drop 即中止）、归档解压 `spawn_blocking`、
+`LocalFetcher`（`file://`，需 `allow_insecure_transport`）、`ShaulFetcher` 可配置并行连接数、
+`Session::start` 的 `JobId` / `JobHandle` 与 per-job 取消（会话级取消仍传播到所有作业）、
+`install_many_with_elevation`（批量安装中逐项挂起提权）、完整阶段事件
+（`Staging` / `VerifyInstall` / `Committing` / `Cleanup` / `Uninstalling`）、
+宿主本地化用的稳定消息码（`Event.code`、`ApprovalRequest.summary_code`）、
+`auto_rollback` 可选策略（默认关闭；开启时安装阶段失败按 journal 哈希回滚，vendor 安装跳过）、
+staging 协议（归档安装器先解压到 `<install_root>/.larder-staging` 再移入目标，journal 记录
+staging 根；成功清理，失败保留，rollback/abandon 清理）、`tracing` 可选 feature
+（开启时默认注入 `TracingLogger` / `TracingObserver`，不绑定全局 subscriber）。
 
 目标过滤：`Manifest::plan_for(id, &[Target])` 按 `artifact.targets` 过滤并校验依赖闭包
 （空 targets 保留；依赖被过滤则拒绝）。Manifest 可用 `Manifest::builder()` /
@@ -130,7 +144,7 @@ pub trait Observer: Send + Sync { fn observe(&self, observation: Observation<'_>
 Preflight → Fetch → Verify → Stage → AwaitApproval
   → AwaitElevation（外部提权）→ Install → VerifyInstall
   → Commit → Receipt → Cleanup
-失败 → 逆序补偿 → RollbackReport / NeedsAttention
+失败 → 逆序补偿（`auto_rollback`，默认关闭）→ RollbackReport / NeedsAttention
 取消 → journal + staging 保留，可恢复
 ```
 
@@ -287,12 +301,15 @@ on_uninstall = "keep"              # keep | ask | delete（delete 需审批）
 - `larder` 门面不默认依赖下载实现；`larder-shaul` 是独立可选 crate。
 - `hmac`（回执 + 提权 envelope MAC）与 `shims`（`expose` → `<install_root>/bin`）为可选 feature，
   默认开启；关闭时对应 API 不编译，带 `receipt.mac` 的回执与非空 `expose` 一律拒绝，绝不静默降级。
-- 其余 feature（`sources`、`cache`、`sevenz`、`scripts`、`koanf`、`tracing`）尚未实现，不声明空 feature。
+- `tracing` 为可选 feature（默认关闭）：开启时 `SessionBuilder` 在宿主未显式配置时默认注入
+  `TracingLogger` / `TracingObserver`，把 `Logger` / `Observer` 记录转发到 tracing；库仍不绑定
+  全局 subscriber。
+- 其余 feature（`sources`、`cache`、`sevenz`、`scripts`、`koanf`）尚未实现，不声明空 feature。
 - `larder` 是唯一对外入口；`larder-blocking` 提供同步门面。
 
 ## 18. 实现期默认值（非设计决策，若有异议可改）
 
-并发 `min(4, cores)`；root 锁等待 30s；进度节流 100ms/1%；安装器进程超时 30min（可配）；MSI 1618 重试 5 次（5s→80s）；重定向上限 10；归档限制 100k 条目 / 单文件 8GiB / 总解压 16GiB / 压缩比 100:1（仅对 >64MiB 生效）；符号链接深度 40。
+并发 `min(4, cores)`；root 锁等待 30s；进度节流 100ms/1%；安装器进程超时 30min（可配）；MSI 1618 重试 5 次（5s→80s）；重定向上限 10；归档限制 100k 条目 / 单文件 8GiB / 总解压 16GiB / 压缩比 100:1（仅对 >64MiB 生效）；符号链接深度 40；`auto_rollback` 默认关闭；进程输出每流保留尾部 64KiB。
 
 ## 19. 给 agent 的工作方式
 

@@ -268,6 +268,7 @@ async fn resume_after_a_commit_crash_only_rewrites_the_state_file() {
         install_root: Some(install_root.clone()),
         phase: larder_core::JournalPhase::Committing,
         completed: Vec::new(),
+        staging_root: None,
     };
     journal.completed.push(larder_core::JournalArtifact {
         artifact_id: "first".to_owned(),

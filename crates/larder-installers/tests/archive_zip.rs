@@ -63,6 +63,7 @@ async fn install_zip_with_limits(
             artifact,
             fetched: &fetched,
             install_root,
+            staging_root: &install_root.join(".larder-staging"),
             scope: Scope::Private,
         })
         .await
@@ -72,6 +73,38 @@ fn install_root_fixture(base: &Path) -> std::path::PathBuf {
     let install_root = base.join("install");
     std::fs::create_dir_all(&install_root).expect("install root");
     install_root
+}
+
+#[tokio::test]
+async fn rejects_entries_that_expand_past_the_compression_ratio_limit() {
+    let base = tempfile::tempdir().expect("base");
+    let install_root = install_root_fixture(base.path());
+    let zip_path = base.path().join("bomb.zip");
+
+    let file = std::fs::File::create(&zip_path).expect("create zip");
+    let mut writer = zip::ZipWriter::new(file);
+    let options = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated);
+    writer.start_file("zeros.bin", options).expect("start file");
+    writer
+        .write_all(&vec![0_u8; 1_000_000])
+        .expect("write zeros");
+    writer.finish().expect("finish zip");
+
+    let limits = ArchiveLimits {
+        max_compression_ratio: 10,
+        compression_ratio_min_size: 0,
+        ..ArchiveLimits::default()
+    };
+
+    let error = install_zip_with_limits(&install_root, &zip_path, limits)
+        .await
+        .expect_err("a highly compressed archive must be rejected");
+
+    assert!(
+        matches!(error, Error::Archive(_)),
+        "expected Error::Archive, got {error:?}"
+    );
 }
 
 #[tokio::test]

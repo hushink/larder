@@ -113,3 +113,9 @@ installer = {{ kind = "archive.zip", install_to = "app" }}
         "expected a final progress update: {updates:?}"
     );
 }
+
+#[test]
+fn connections_are_configurable() {
+    let fetcher = ShaulFetcher::with_connections(shaul::Config::default(), 4).expect("fetcher");
+    assert_eq!(fetcher.connections(), 4);
+}

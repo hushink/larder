@@ -75,6 +75,15 @@ impl InstallPlan {
         self.scope
     }
 
+    /// Selects the scope at runtime, for hosts that let the user choose.
+    ///
+    /// The plan is re-validated on install; `Private` still requires a private
+    /// root and vendor scope overrides are still checked.
+    pub fn with_scope(mut self, scope: Scope) -> Self {
+        self.scope = scope;
+        self
+    }
+
     /// Removes the named artifacts from this plan.
     ///
     /// Skipping is orthogonal to the `optional` flag: the caller decides which
@@ -109,6 +118,7 @@ impl InstallPlan {
         self.validate_scope()?;
         self.validate_artifact_scopes()?;
         self.validate_install_paths()?;
+        self.validate_sources()?;
         self.validate_uninstall_specs()?;
         self.validate_expose_specs()?;
         self.validate_verify_specs()?;
@@ -193,6 +203,19 @@ impl InstallPlan {
                         path: file_name.to_owned(),
                     });
                 }
+            }
+        }
+
+        Ok(())
+    }
+
+    fn validate_sources(&self) -> Result<()> {
+        for artifact in &self.software.artifacts {
+            if artifact.source.url.is_none() && artifact.source.mirrors.is_empty() {
+                return Err(Error::Plan(format!(
+                    "artifact `{}` declares no source url or mirror",
+                    artifact.id
+                )));
             }
         }
 

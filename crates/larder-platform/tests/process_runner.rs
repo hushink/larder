@@ -61,6 +61,28 @@ async fn captures_stdout() {
 }
 
 #[tokio::test]
+async fn truncates_oversized_output_and_keeps_the_tail() {
+    let runner = StdProcessRunner::default().with_output_limit(1024);
+    let payload = format!("{}END", "x".repeat(4096));
+
+    let output = runner
+        .run(shell_command(&format!("echo {payload}")))
+        .await
+        .expect("process runs");
+
+    assert!(
+        output.stdout.len() <= 1024,
+        "stdout was {} bytes; the configured limit is 1024",
+        output.stdout.len()
+    );
+    assert!(
+        output.stdout.contains("END"),
+        "the tail of oversized output must be kept, got: {:?}",
+        &output.stdout[..output.stdout.len().min(80)]
+    );
+}
+
+#[tokio::test]
 async fn times_out_and_kills_process_tree() {
     let runner = StdProcessRunner::new(Duration::from_millis(100));
     let started = Instant::now();

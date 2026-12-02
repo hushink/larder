@@ -1,6 +1,8 @@
 use std::collections::{HashMap, HashSet};
+use std::fmt;
 use std::path::{Component, Path, PathBuf};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Weak};
 use std::time::{Duration, SystemTime};
 
 use async_trait::async_trait;
@@ -23,10 +25,18 @@ use crate::receipt::{
     new_install_id, read_state, unix_now, write_state,
 };
 use crate::risk::{RiskItem, RiskKind, RiskLevel, RiskPolicy};
-use crate::root::{RootLock, RootPolicy};
+use crate::root::{RootLock, RootLockGuard, RootPolicy};
 use crate::telemetry::{LogLevel, LogRecord, Logger, Observation, ObservationPhase, Observer};
 use crate::user_data::{UserDataBroker, UserDataDecision};
 use crate::{Error, Result};
+
+mod events;
+mod scheduler;
+mod support;
+
+use events::{ChannelProgressSink, EventEmitter, ProgressCoalescer};
+use scheduler::{JobGuard, Scheduler, default_max_concurrency};
+use support::*;
 
 /// The phase of an install job.
 #[non_exhaustive]
@@ -35,11 +45,17 @@ pub enum Phase {
     Preflight,
     Fetching,
     Verifying,
+    Staging,
     AwaitingApproval,
     AwaitingElevation,
     Warning,
     Installing,
+    VerifyInstall,
+    Committing,
+    Cleanup,
+    Uninstalling,
     Done,
+    Failed,
     Cancelled,
     RecoveryRequired,
 }
@@ -73,7 +89,13 @@ pub struct Event {
     pub phase: Phase,
     pub severity: EventSeverity,
     pub software_id: String,
+    /// The install job this event belongs to, once one has been allocated.
+    pub install_id: Option<String>,
     pub artifact_id: Option<String>,
+    /// A stable, locale-independent message code for warnings and status
+    /// updates. Hosts should localize from this code and use `message` only as
+    /// an English fallback.
+    pub code: Option<&'static str>,
     /// A human-readable message for warnings and status updates.
     pub message: Option<String>,
     pub progress: Option<Progress>,
@@ -98,6 +120,12 @@ pub struct ApprovalRequest {
     /// The install this request belongs to, when known.
     pub install_id: Option<String>,
     pub software_id: String,
+    /// A stable, locale-independent code for this approval
+    /// (`install`, `uninstall`, `persist_environment`, `rollback_recovery`,
+    /// `user_data_delete`). Hosts localize from this code; `summary` is the
+    /// English fallback.
+    pub summary_code: &'static str,
+    /// A human-readable English summary.
     pub summary: String,
     pub risks: Vec<RiskItem>,
 }
@@ -242,6 +270,9 @@ pub struct InstallCtx<'a> {
     pub artifact: &'a Artifact,
     pub fetched: &'a FetchedArtifact,
     pub install_root: &'a Path,
+    /// The job's staging root inside the install root. Installers that stage
+    /// write under `staging_root/<artifact_id>` and move the result into place.
+    pub staging_root: &'a Path,
     pub scope: Scope,
 }
 
@@ -506,7 +537,8 @@ pub enum UpgradeStrategy {
     VendorManaged,
     /// Replace the old version in place.
     ///
-    /// Not supported yet; [`Session::upgrade_with`] rejects it before installing.
+    /// The new version is installed into the previous install root first; files
+    /// the new receipt does not own are then removed from that root.
     InPlace,
 }
 
@@ -540,6 +572,8 @@ pub struct SessionBuilder {
     codesign_policy: CodesignPolicy,
     strip_quarantine: bool,
     allow_downgrade: bool,
+    allow_insecure_transport: bool,
+    auto_rollback: bool,
 }
 
 impl SessionBuilder {
@@ -674,6 +708,27 @@ impl SessionBuilder {
         self
     }
 
+    /// Allows artifact sources that are not HTTPS.
+    ///
+    /// Sources must use HTTPS by default; enabling this accepts plain HTTP and
+    /// other schemes. The host is responsible for the resulting risk.
+    pub fn allow_insecure_transport(mut self, allow: bool) -> Self {
+        self.allow_insecure_transport = allow;
+        self
+    }
+
+    /// Rolls back files installed by a failed job automatically.
+    ///
+    /// Disabled by default: a failed job leaves its journal and the caller
+    /// chooses resume, rollback, or abandon. When enabled, an install-phase
+    /// failure deletes the files the journal still proves (hash match) and
+    /// clears the journal. Vendor installs that may own system state are never
+    /// rolled back automatically; the journal is kept for manual recovery.
+    pub fn auto_rollback(mut self, rollback: bool) -> Self {
+        self.auto_rollback = rollback;
+        self
+    }
+
     /// Supplies the inspector that reports processes holding receipt files open.
     pub fn process_inspector(mut self, inspector: Arc<dyn ProcessInspector>) -> Self {
         self.process_inspector = Some(inspector);
@@ -705,8 +760,8 @@ impl SessionBuilder {
             installers: self.installers,
             installer_factory: self.installer_factory,
             event_sink: self.event_sink,
-            logger: self.logger,
-            observer: self.observer,
+            logger: self.logger.or_else(crate::telemetry::default_logger),
+            observer: self.observer.or_else(crate::telemetry::default_observer),
             approval_broker: self.approval_broker,
             conflict_resolver: self.conflict_resolver,
             receipt_store: self.receipt_store,
@@ -728,6 +783,8 @@ impl SessionBuilder {
             codesign_policy: self.codesign_policy,
             strip_quarantine: self.strip_quarantine,
             allow_downgrade: self.allow_downgrade,
+            allow_insecure_transport: self.allow_insecure_transport,
+            auto_rollback: self.auto_rollback,
         })
     }
 }
@@ -762,6 +819,55 @@ pub struct Session {
     codesign_policy: CodesignPolicy,
     strip_quarantine: bool,
     allow_downgrade: bool,
+    allow_insecure_transport: bool,
+    auto_rollback: bool,
+}
+
+/// Identifies one job started by [`Session::start`].
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct JobId(String);
+
+impl JobId {
+    /// The underlying install id.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for JobId {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+/// A running install job started by [`Session::start`].
+///
+/// Dropping the handle does not cancel the job; call [`JobHandle::cancel`] and
+/// wait to observe the cancellation.
+pub struct JobHandle {
+    id: JobId,
+    cancel: CancellationToken,
+    task: tokio::task::JoinHandle<Result<Outcome>>,
+}
+
+impl JobHandle {
+    /// The job's install id.
+    pub fn id(&self) -> &JobId {
+        &self.id
+    }
+
+    /// Requests cancellation of this job only.
+    pub fn cancel(&self) {
+        self.cancel.cancel();
+    }
+
+    /// Waits for the job and returns its outcome.
+    pub async fn wait(self) -> Result<Outcome> {
+        match self.task.await {
+            Ok(result) => result,
+            Err(error) => Err(Error::Internal(format!("install job failed: {error}"))),
+        }
+    }
 }
 
 const DEFAULT_ELEVATION_TTL: Duration = Duration::from_secs(600);
@@ -875,19 +981,60 @@ impl Session {
     /// Plans that require elevation are refused; use [`Session::install_with_elevation`]
     /// for those.
     pub async fn install(&self, plan: InstallPlan) -> Result<Outcome> {
-        let _software = self.scheduler.lock_software(&plan.software().id).await;
-        let root_key = self.root_lock_key(&plan);
-        let _root = match &root_key {
-            Some(root) => Some(self.scheduler.lock_root(root).await),
-            None => None,
-        };
-        let _root_lock = match (&root_key, &self.root_lock) {
-            (Some(root), Some(lock)) => Some(lock.acquire(root).await?),
-            _ => None,
-        };
-        let _permit = self.scheduler.acquire().await?;
+        self.install_with_token(plan, None, self.cancel.clone())
+            .await
+    }
 
-        match self.run_job(plan, true, JobKind::Fresh, None, None).await? {
+    /// Starts an install job and returns a handle without waiting for it.
+    ///
+    /// Must be called inside a tokio runtime. The job uses a child of the
+    /// session's cancellation token, so [`JobHandle::cancel`] stops only this
+    /// job while a session-wide cancel still stops every job.
+    pub fn start(&self, plan: InstallPlan) -> JobHandle {
+        let id = JobId(new_install_id());
+        let cancel = self.cancel.child_token();
+        let session = self.clone();
+        let job_id = id.clone();
+        let task_cancel = cancel.clone();
+        let task = tokio::spawn(async move {
+            session
+                .install_with_token(plan, Some(job_id.0.clone()), task_cancel)
+                .await
+        });
+        JobHandle { id, cancel, task }
+    }
+
+    async fn install_job(
+        &self,
+        plan: InstallPlan,
+        install_id: Option<String>,
+        cancel: CancellationToken,
+        refuse_elevation: bool,
+    ) -> Result<InstallOutcome> {
+        let root_key = self.root_lock_key(&plan);
+        let _guard = self
+            .begin_job(Some(plan.software().id.as_str()), root_key.as_deref(), true)
+            .await?;
+
+        self.run_job(
+            plan,
+            refuse_elevation,
+            JobKind::Fresh,
+            None,
+            None,
+            install_id,
+            cancel,
+        )
+        .await
+    }
+
+    async fn install_with_token(
+        &self,
+        plan: InstallPlan,
+        install_id: Option<String>,
+        cancel: CancellationToken,
+    ) -> Result<Outcome> {
+        match self.install_job(plan, install_id, cancel, true).await? {
             InstallOutcome::Done(outcome) => Ok(outcome),
             InstallOutcome::AwaitingElevation(_) => Err(Error::Internal(
                 "install refused elevation but received a handoff".to_owned(),
@@ -918,17 +1065,10 @@ impl Session {
         let software_id = plan.software().id.clone();
         let requested = plan.software().version.clone();
 
-        let _software = self.scheduler.lock_software(&software_id).await;
         let root_key = self.root_lock_key(&plan);
-        let _root = match &root_key {
-            Some(root) => Some(self.scheduler.lock_root(root).await),
-            None => None,
-        };
-        let _root_lock = match (&root_key, &self.root_lock) {
-            (Some(root), Some(lock)) => Some(lock.acquire(root).await?),
-            _ => None,
-        };
-        let _permit = self.scheduler.acquire().await?;
+        let _guard = self
+            .begin_job(Some(software_id.as_str()), root_key.as_deref(), true)
+            .await?;
 
         let base_root = self.resolve_base_root(&plan)?;
         let previous = self.active_receipt(&software_id, &base_root).await?;
@@ -976,6 +1116,8 @@ impl Session {
                 JobKind::Upgrade,
                 install_root_override.as_deref(),
                 None,
+                None,
+                self.cancel.clone(),
             )
             .await?
         {
@@ -1041,19 +1183,8 @@ impl Session {
 
     /// Runs one install plan, suspending instead of failing when elevation is required.
     pub async fn install_with_elevation(&self, plan: InstallPlan) -> Result<InstallOutcome> {
-        let _software = self.scheduler.lock_software(&plan.software().id).await;
-        let root_key = self.root_lock_key(&plan);
-        let _root = match &root_key {
-            Some(root) => Some(self.scheduler.lock_root(root).await),
-            None => None,
-        };
-        let _root_lock = match (&root_key, &self.root_lock) {
-            (Some(root), Some(lock)) => Some(lock.acquire(root).await?),
-            _ => None,
-        };
-        let _permit = self.scheduler.acquire().await?;
-
-        self.run_job(plan, false, JobKind::Fresh, None, None).await
+        self.install_job(plan, None, self.cancel.clone(), false)
+            .await
     }
 
     /// Runs several install plans concurrently, preserving input order in the results.
@@ -1062,23 +1193,99 @@ impl Session {
     /// global concurrency limit, per-root exclusion, and same-software serialization
     /// all apply.
     pub async fn install_many(&self, plans: Vec<InstallPlan>) -> Vec<Result<Outcome>> {
-        let mut handles = Vec::with_capacity(plans.len());
+        let count = plans.len();
+        let mut set = tokio::task::JoinSet::new();
+        let mut index_by_id = HashMap::with_capacity(count);
 
-        for plan in plans {
+        for (index, plan) in plans.into_iter().enumerate() {
             let session = self.clone();
-            handles.push(tokio::spawn(async move { session.install(plan).await }));
+            let id = set.spawn(async move { session.install(plan).await }).id();
+            index_by_id.insert(id, index);
         }
 
-        let mut results = Vec::with_capacity(handles.len());
-        for handle in handles {
-            results.push(match handle.await {
-                Ok(result) => result,
-                Err(error) => Err(Error::Internal(format!("install job failed: {error}"))),
-            });
+        // Dropping this future aborts every job still in flight.
+        let mut results: Vec<Option<Result<Outcome>>> = (0..count).map(|_| None).collect();
+        while let Some(joined) = set.join_next_with_id().await {
+            match joined {
+                Ok((id, result)) => {
+                    if let Some(index) = index_by_id.remove(&id) {
+                        results[index] = Some(result);
+                    }
+                }
+                Err(error) => {
+                    if let Some(index) = index_by_id.remove(&error.id()) {
+                        results[index] =
+                            Some(Err(Error::Internal(format!("install job failed: {error}"))));
+                    }
+                }
+            }
         }
+
         results
+            .into_iter()
+            .map(|result| {
+                result.unwrap_or_else(|| {
+                    Err(Error::Internal(
+                        "install job did not report a result".to_owned(),
+                    ))
+                })
+            })
+            .collect()
     }
 
+    /// Runs several install plans concurrently, suspending each plan that needs
+    /// elevation instead of failing it.
+    ///
+    /// Every result is either `Done` or `AwaitingElevation`; the caller executes
+    /// each handoff and resumes it through [`Session::resume_after_elevation`].
+    pub async fn install_many_with_elevation(
+        &self,
+        plans: Vec<InstallPlan>,
+    ) -> Vec<Result<InstallOutcome>> {
+        let count = plans.len();
+        let mut set = tokio::task::JoinSet::new();
+        let mut index_by_id = HashMap::with_capacity(count);
+
+        for (index, plan) in plans.into_iter().enumerate() {
+            let session = self.clone();
+            let cancel = self.cancel.clone();
+            let id = set
+                .spawn(async move { session.install_job(plan, None, cancel, false).await })
+                .id();
+            index_by_id.insert(id, index);
+        }
+
+        // Dropping this future aborts every job still in flight.
+        let mut results: Vec<Option<Result<InstallOutcome>>> = (0..count).map(|_| None).collect();
+        while let Some(joined) = set.join_next_with_id().await {
+            match joined {
+                Ok((id, result)) => {
+                    if let Some(index) = index_by_id.remove(&id) {
+                        results[index] = Some(result);
+                    }
+                }
+                Err(error) => {
+                    if let Some(index) = index_by_id.remove(&error.id()) {
+                        results[index] =
+                            Some(Err(Error::Internal(format!("install job failed: {error}"))));
+                    }
+                }
+            }
+        }
+
+        results
+            .into_iter()
+            .map(|result| {
+                result.unwrap_or_else(|| {
+                    Err(Error::Internal(
+                        "install job did not report a result".to_owned(),
+                    ))
+                })
+            })
+            .collect()
+    }
+
+    #[allow(clippy::too_many_arguments)]
     async fn run_job(
         &self,
         plan: InstallPlan,
@@ -1086,12 +1293,24 @@ impl Session {
         kind: JobKind,
         install_root_override: Option<&Path>,
         resume: Option<Journal>,
+        install_id_override: Option<String>,
+        cancel: CancellationToken,
     ) -> Result<InstallOutcome> {
         let software_id = plan.software().id.clone();
         let software_version = plan.software().version.to_string();
         let started = self.clock.now();
+        let seq = Arc::new(AtomicU64::new(0));
         let result = self
-            .run_job_inner(plan, refuse_elevation, kind, install_root_override, resume)
+            .run_job_inner(
+                plan,
+                refuse_elevation,
+                kind,
+                install_root_override,
+                resume,
+                install_id_override,
+                seq.clone(),
+                &cancel,
+            )
             .await;
 
         match &result {
@@ -1147,9 +1366,23 @@ impl Session {
             }
         }
 
+        if let Err(error) = &result
+            && !matches!(error, Error::Cancelled)
+        {
+            EventEmitter {
+                sink: self.event_sink.as_deref(),
+                clock: self.clock.as_ref(),
+                software_id: software_id.clone(),
+                install_id: None,
+                seq,
+            }
+            .emit(Phase::Failed, None);
+        }
+
         result
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn run_job_inner(
         &self,
         plan: InstallPlan,
@@ -1157,14 +1390,24 @@ impl Session {
         kind: JobKind,
         install_root_override: Option<&Path>,
         resume: Option<Journal>,
+        install_id_override: Option<String>,
+        seq: Arc<AtomicU64>,
+        cancel: &CancellationToken,
     ) -> Result<InstallOutcome> {
         let software = plan.software();
         let resuming = resume.is_some();
+        // Allocate the job id before the first event so every event can name
+        // the job it belongs to.
+        let install_id = match &resume {
+            Some(journal) => journal.install_id.clone(),
+            None => install_id_override.unwrap_or_else(new_install_id),
+        };
         let mut events = EventEmitter {
             sink: self.event_sink.as_deref(),
             clock: self.clock.as_ref(),
             software_id: software.id.clone(),
-            seq: 0,
+            install_id: Some(install_id.clone()),
+            seq,
         };
 
         let fetcher = self
@@ -1176,13 +1419,14 @@ impl Session {
             .as_ref()
             .ok_or_else(|| Error::Configuration("work_dir is required".to_owned()))?;
 
-        if self.cancel.is_cancelled() {
+        if cancel.is_cancelled() {
             events.emit(Phase::Cancelled, None);
             return Err(Error::Cancelled);
         }
 
         events.emit(Phase::Preflight, None);
         plan.validate()?;
+        self.validate_source_transport(&plan)?;
 
         let base_root = self.resolve_base_root(&plan)?;
 
@@ -1210,7 +1454,7 @@ impl Session {
             }
         }
 
-        let (install_id, install_root, journal) = if let Some(resume) = resume {
+        let (install_root, journal) = if let Some(resume) = resume {
             if resume.software_id != software.id
                 || resume.software_version != software.version.to_string()
             {
@@ -1246,13 +1490,8 @@ impl Session {
                 )));
             }
 
-            (
-                resume.install_id.clone(),
-                journal_root.clone(),
-                Some(resume),
-            )
+            (journal_root.clone(), Some(resume))
         } else {
-            let install_id = new_install_id();
             let install_root = match install_root_override {
                 Some(root) => root.to_path_buf(),
                 None => base_root
@@ -1275,12 +1514,13 @@ impl Session {
                     install_root: Some(install_root.clone()),
                     phase: JournalPhase::Started,
                     completed: Vec::new(),
+                    staging_root: Some(install_root.join(".larder-staging")),
                 };
                 store.save_journal(&record).await?;
                 journal = Some(record);
             }
 
-            (install_id, install_root, journal)
+            (install_root, journal)
         };
 
         let already_completed: HashSet<String> = journal
@@ -1329,7 +1569,7 @@ impl Session {
                 artifact.id,
                 artifact.requires_system.join(", ")
             );
-            events.emit_warning(Some(&artifact.id), &message);
+            events.emit_warning(Some(&artifact.id), &message, Some("requires_system"));
             summary.push('\n');
             summary.push_str(&message);
             warnings.push(message);
@@ -1345,7 +1585,7 @@ impl Session {
             if already_completed.contains(&artifact.id) {
                 continue;
             }
-            if self.cancel.is_cancelled() {
+            if cancel.is_cancelled() {
                 events.emit(Phase::Cancelled, Some(&artifact.id));
                 return Err(Error::Cancelled);
             }
@@ -1383,6 +1623,10 @@ impl Session {
                             events.emit_progress(Some(&artifact.id), update.progress, update.at);
                         }
                     }
+                    _ = cancel.cancelled() => {
+                        events.emit(Phase::Cancelled, Some(&artifact.id));
+                        return Err(Error::Cancelled);
+                    }
                 }
             };
 
@@ -1419,7 +1663,7 @@ impl Session {
                 }
             }
 
-            if self.cancel.is_cancelled() {
+            if cancel.is_cancelled() {
                 events.emit(Phase::Cancelled, Some(&artifact.id));
                 return Err(Error::Cancelled);
             }
@@ -1514,12 +1758,13 @@ impl Session {
             staged.push((artifact.clone(), fetched));
         }
 
+        events.emit(Phase::Staging, None);
         let installers = self.resolve_installers(&staged)?;
         let verify_warnings = self
             .verify_staged(software, &staged, &installers, install_root, plan.scope())
             .await?;
         for message in &verify_warnings {
-            events.emit_warning(None, message);
+            events.emit_warning(None, message, Some("signature_warning"));
         }
         warnings.extend(verify_warnings);
 
@@ -1548,7 +1793,7 @@ impl Session {
         }
 
         if !approval_risks.is_empty() {
-            if self.cancel.is_cancelled() {
+            if cancel.is_cancelled() {
                 events.emit(Phase::Cancelled, None);
                 return Err(Error::Cancelled);
             }
@@ -1562,13 +1807,14 @@ impl Session {
                 id: new_request_id(),
                 install_id: Some(install_id.clone()),
                 software_id: software.id.clone(),
+                summary_code: "install",
                 summary: summary.clone(),
                 risks: approval_risks,
             };
 
             let decision = tokio::select! {
                 decision = broker.request(request) => decision,
-                _ = self.cancel.cancelled() => {
+                _ = cancel.cancelled() => {
                     events.emit(Phase::Cancelled, None);
                     return Err(Error::Cancelled);
                 }
@@ -1608,6 +1854,7 @@ impl Session {
                 artifact,
                 fetched,
                 install_root,
+                staging_root: &install_root.join(".larder-staging"),
                 scope: artifact.effective_scope(plan.scope()),
             })?;
             if let Some(elevation) = elevation {
@@ -1641,7 +1888,7 @@ impl Session {
                 Some(&install_id),
                 None,
             );
-            let event_seq = events.seq;
+            let event_seq = events.current_seq();
             let envelope = self.build_elevation_envelope(elevation_actions, &install_id)?;
             let install_root = install_root.to_path_buf();
 
@@ -1660,7 +1907,6 @@ impl Session {
             )));
         }
 
-        let start_seq = events.seq;
         let elevated = HashSet::new();
         let outcome = self
             .finish_job(FinishJob {
@@ -1671,7 +1917,8 @@ impl Session {
                 staged,
                 installers: &installers,
                 elevated_artifacts: &elevated,
-                start_seq,
+                seq: events.seq.clone(),
+                cancel,
                 warnings,
                 journal,
             })
@@ -1680,6 +1927,7 @@ impl Session {
     }
 
     async fn finish_job(&self, job: FinishJob<'_>) -> Result<Outcome> {
+        let staging_root = job.install_root.join(".larder-staging");
         let FinishJob {
             plan,
             base_root,
@@ -1688,7 +1936,8 @@ impl Session {
             staged,
             installers,
             elevated_artifacts,
-            start_seq,
+            seq,
+            cancel,
             warnings,
             mut journal,
         } = job;
@@ -1697,10 +1946,11 @@ impl Session {
             sink: self.event_sink.as_deref(),
             clock: self.clock.as_ref(),
             software_id: software.id.clone(),
-            seq: start_seq,
+            install_id: Some(install_id.to_owned()),
+            seq,
         };
 
-        if self.cancel.is_cancelled() {
+        if cancel.is_cancelled() {
             events.emit(Phase::Cancelled, None);
             return Err(Error::Cancelled);
         }
@@ -1717,7 +1967,7 @@ impl Session {
         }
 
         for ((artifact, fetched), installer) in staged.into_iter().zip(installers) {
-            if self.cancel.is_cancelled() {
+            if cancel.is_cancelled() {
                 events.emit(Phase::Cancelled, Some(&artifact.id));
                 return Err(Error::Cancelled);
             }
@@ -1757,6 +2007,7 @@ impl Session {
                     artifact: &artifact,
                     fetched: &fetched,
                     install_root,
+                    staging_root: &staging_root,
                     scope: artifact.effective_scope(plan.scope()),
                 })
                 .await
@@ -1781,6 +2032,10 @@ impl Session {
                         elapsed: Some(self.elapsed_since(install_started)),
                         error: Some(&message),
                     });
+                    if self.auto_rollback {
+                        self.rollback_failed_job(journal.as_ref(), install_root)
+                            .await;
+                    }
                     return Err(error);
                 }
             };
@@ -1810,6 +2065,7 @@ impl Session {
                 "installed",
                 install_started,
             );
+            events.emit(Phase::VerifyInstall, Some(&artifact.id));
             let entry = journal_artifact(&artifact, &installed_artifact, install_root)?;
             if let (Some(journal), Some(store)) = (journal.as_mut(), &self.receipt_store) {
                 journal.completed.push(entry.clone());
@@ -1831,6 +2087,7 @@ impl Session {
                 .collect(),
         };
 
+        events.emit(Phase::Committing, None);
         let receipt_id = if let Some(store) = &self.receipt_store {
             let commit_started = self.clock.now();
             self.observe(Observation {
@@ -1892,6 +2149,9 @@ impl Session {
         if let Some(store) = &self.receipt_store {
             store.clear_journal(install_id).await?;
         }
+        // The job succeeded; nothing in the staging root is needed anymore.
+        let _ = std::fs::remove_dir_all(install_root.join(".larder-staging"));
+        events.emit(Phase::Cleanup, None);
 
         let installed = receipt_entries
             .into_iter()
@@ -1908,6 +2168,95 @@ impl Session {
         })
     }
 
+    /// Best-effort rollback of a failed install when `auto_rollback` is on.
+    ///
+    /// Only files whose hash still matches the journal are deleted, and the
+    /// journal is cleared only when every recorded file was handled. A vendor
+    /// install that may own system state is never rolled back automatically.
+    async fn rollback_failed_job(&self, journal: Option<&Journal>, install_root: &Path) {
+        let Some(journal) = journal else {
+            return;
+        };
+
+        if journal
+            .completed
+            .iter()
+            .any(|entry| is_system_install_kind(&entry.kind))
+        {
+            self.log(
+                LogLevel::Warn,
+                "larder::engine",
+                "auto rollback skipped: a vendor install may own system state",
+                Some(&journal.software_id),
+                Some(&journal.install_id),
+                None,
+            );
+            return;
+        }
+
+        let mut complete = true;
+        for entry in journal.completed.iter().rev() {
+            for file in &entry.files {
+                let path = install_root.join(&file.path);
+                if !path.exists() {
+                    continue;
+                }
+                match sha256_file(&path) {
+                    Ok(actual) if actual.eq_ignore_ascii_case(&file.sha256) => {
+                        if std::fs::remove_file(&path).is_err() {
+                            complete = false;
+                        }
+                    }
+                    _ => complete = false,
+                }
+            }
+
+            let mut directories: Vec<&PathBuf> = entry.directories.iter().collect();
+            directories.sort_by_key(|directory| std::cmp::Reverse(directory.components().count()));
+            for directory in directories {
+                let _ = std::fs::remove_dir(install_root.join(directory));
+            }
+        }
+
+        if !complete {
+            self.log(
+                LogLevel::Warn,
+                "larder::engine",
+                "auto rollback left the journal because a file could not be removed",
+                Some(&journal.software_id),
+                Some(&journal.install_id),
+                None,
+            );
+            return;
+        }
+
+        let _ = std::fs::remove_dir_all(install_root.join(".larder-staging"));
+
+        if let Some(store) = &self.receipt_store
+            && let Err(error) = store.clear_journal(&journal.install_id).await
+        {
+            self.log(
+                LogLevel::Warn,
+                "larder::engine",
+                &format!("auto rollback could not clear the journal: {error}"),
+                Some(&journal.software_id),
+                Some(&journal.install_id),
+                None,
+            );
+            return;
+        }
+
+        let _ = std::fs::remove_dir(install_root);
+        self.log(
+            LogLevel::Info,
+            "larder::engine",
+            "auto rollback removed the failed job's files",
+            Some(&journal.software_id),
+            Some(&journal.install_id),
+            None,
+        );
+    }
+
     /// Continues a suspended job after the caller executed its envelope in an elevated process.
     pub async fn resume_after_elevation(
         &self,
@@ -1922,17 +2271,14 @@ impl Session {
             )));
         }
 
-        let _software = self
-            .scheduler
-            .lock_software(&handoff.plan.software().id)
-            .await;
         let base_root = handoff.base_root.clone();
-        let _root = Some(self.scheduler.lock_root(&base_root).await);
-        let _root_lock = match &self.root_lock {
-            Some(lock) => Some(lock.acquire(&base_root).await?),
-            None => None,
-        };
-        let _permit = self.scheduler.acquire().await?;
+        let _guard = self
+            .begin_job(
+                Some(handoff.plan.software().id.as_str()),
+                Some(&base_root),
+                true,
+            )
+            .await?;
 
         let installers = self.resolve_installers(&handoff.staged)?;
         let journal = match &self.receipt_store {
@@ -1947,7 +2293,8 @@ impl Session {
             staged: handoff.staged,
             installers: &installers,
             elevated_artifacts: &handoff.elevated_artifacts,
-            start_seq: handoff.event_seq,
+            seq: Arc::new(AtomicU64::new(handoff.event_seq)),
+            cancel: &self.cancel,
             warnings: handoff.warnings,
             journal,
         })
@@ -2039,6 +2386,7 @@ impl Session {
                     id: new_request_id(),
                     install_id: Some(receipt.install_id.clone()),
                     software_id: receipt.software_id.clone(),
+                    summary_code: "persist_environment",
                     summary: format!(
                         "Persist environment for {} {}",
                         receipt.software_id, receipt.software_version
@@ -2130,15 +2478,10 @@ impl Session {
         validate_receipt_paths(&receipt)?;
 
         let state = owned_state(&receipt)?;
-        let mut _root_guard = None;
-        let mut _os_lock = None;
-        if let Some(base_root) = state.as_ref().and_then(|state| state.base_root.as_deref()) {
-            _root_guard = Some(self.scheduler.lock_root(base_root).await);
-            _os_lock = match &self.root_lock {
-                Some(lock) => Some(lock.acquire(base_root).await?),
-                None => None,
-            };
-        }
+        let _guard = match state.as_ref().and_then(|state| state.base_root.as_deref()) {
+            Some(base_root) => Some(self.begin_job(None, Some(base_root), false).await?),
+            None => None,
+        };
 
         self.uninstall_receipt(receipt).await
     }
@@ -2157,15 +2500,10 @@ impl Session {
         validate_receipt_paths(&receipt)?;
 
         let state = owned_state(&receipt)?;
-        let mut _root_guard = None;
-        let mut _os_lock = None;
-        if let Some(base_root) = state.as_ref().and_then(|state| state.base_root.as_deref()) {
-            _root_guard = Some(self.scheduler.lock_root(base_root).await);
-            _os_lock = match &self.root_lock {
-                Some(lock) => Some(lock.acquire(base_root).await?),
-                None => None,
-            };
-        }
+        let _guard = match state.as_ref().and_then(|state| state.base_root.as_deref()) {
+            Some(base_root) => Some(self.begin_job(None, Some(base_root), false).await?),
+            None => None,
+        };
 
         let needs_elevation = receipt
             .uninstall
@@ -2240,15 +2578,10 @@ impl Session {
 
         let receipt = handoff.receipt;
         let state = owned_state(&receipt)?;
-        let mut _root_guard = None;
-        let mut _os_lock = None;
-        if let Some(base_root) = state.as_ref().and_then(|state| state.base_root.as_deref()) {
-            _root_guard = Some(self.scheduler.lock_root(base_root).await);
-            _os_lock = match &self.root_lock {
-                Some(lock) => Some(lock.acquire(base_root).await?),
-                None => None,
-            };
-        }
+        let _guard = match state.as_ref().and_then(|state| state.base_root.as_deref()) {
+            Some(base_root) => Some(self.begin_job(None, Some(base_root), false).await?),
+            None => None,
+        };
 
         self.finish_uninstall(&receipt, handoff.user_data_actions)
             .await
@@ -2307,6 +2640,15 @@ impl Session {
             .as_ref()
             .ok_or(Error::MissingReceiptStore)?;
         let owned_state = owned_state(receipt)?;
+
+        let mut events = EventEmitter {
+            sink: self.event_sink.as_deref(),
+            clock: self.clock.as_ref(),
+            software_id: receipt.software_id.clone(),
+            install_id: Some(receipt.install_id.clone()),
+            seq: Arc::new(AtomicU64::new(0)),
+        };
+        events.emit(Phase::Uninstalling, None);
 
         let started = self.clock.now();
         self.log(
@@ -2466,6 +2808,8 @@ impl Session {
         }
 
         store.mark_removed(&receipt.install_id).await?;
+        events.emit(Phase::Cleanup, None);
+        events.emit(Phase::Done, None);
 
         self.log(
             LogLevel::Info,
@@ -2549,14 +2893,10 @@ impl Session {
             error: None,
         });
 
-        let _software = self.scheduler.lock_software(&plan.software().id).await;
         let base_root = self.resolve_base_root(&plan)?;
-        let _root = Some(self.scheduler.lock_root(&base_root).await);
-        let _root_lock = match &self.root_lock {
-            Some(lock) => Some(lock.acquire(&base_root).await?),
-            None => None,
-        };
-        let _permit = self.scheduler.acquire().await?;
+        let _guard = self
+            .begin_job(Some(plan.software().id.as_str()), Some(&base_root), true)
+            .await?;
 
         // A crash between the receipt write and the journal cleanup only
         // needs the state file and the journal repaired.
@@ -2571,7 +2911,15 @@ impl Session {
         }
 
         let result = self
-            .run_job(plan, false, JobKind::Fresh, None, Some(journal))
+            .run_job(
+                plan,
+                false,
+                JobKind::Fresh,
+                None,
+                Some(journal),
+                None,
+                self.cancel.clone(),
+            )
             .await;
         if result.is_ok() {
             self.log(
@@ -2634,7 +2982,8 @@ impl Session {
             sink: self.event_sink.as_deref(),
             clock: self.clock.as_ref(),
             software_id: software.id.clone(),
-            seq: 0,
+            install_id: Some(journal.install_id.clone()),
+            seq: Arc::new(AtomicU64::new(0)),
         };
         events.emit(Phase::Preflight, None);
 
@@ -2768,6 +3117,7 @@ impl Session {
                     id: new_request_id(),
                     install_id: Some(install_id.to_owned()),
                     software_id: journal.software_id.clone(),
+                    summary_code: "rollback_recovery",
                     summary: format!("Roll back crashed install `{install_id}`"),
                     risks: vec![RiskItem {
                         kind: RiskKind::DestructiveDelete,
@@ -2852,6 +3202,7 @@ impl Session {
         }
 
         report.install_root_removed = std::fs::remove_dir(install_root).is_ok();
+        remove_staging_root(&journal)?;
         store.clear_journal(install_id).await?;
 
         self.log(
@@ -2880,6 +3231,9 @@ impl Session {
             .receipt_store
             .as_ref()
             .ok_or(Error::MissingReceiptStore)?;
+        if let Some(journal) = store.load_journal(install_id).await? {
+            remove_staging_root(&journal)?;
+        }
         store.clear_journal(install_id).await?;
         self.log(
             LogLevel::Info,
@@ -2981,6 +3335,7 @@ impl Session {
             id: new_request_id(),
             install_id: Some(install_id.to_owned()),
             software_id: software_id.to_owned(),
+            summary_code: "user_data_delete",
             summary,
             risks: vec![RiskItem {
                 kind: RiskKind::DestructiveDelete,
@@ -3021,6 +3376,7 @@ impl Session {
             id: new_request_id(),
             install_id: Some(receipt.install_id.clone()),
             software_id: receipt.software_id.clone(),
+            summary_code: "uninstall",
             summary: format!(
                 "Uninstall {} {} with elevated permissions",
                 receipt.software_id, receipt.software_version
@@ -3053,6 +3409,42 @@ impl Session {
                 .as_ref()
                 .and_then(|policy| policy.root_for(plan.scope())),
         }
+    }
+
+    /// Acquires the in-process and cross-process locks for one job.
+    ///
+    /// The order is fixed — software, root, OS lock, global permit — so callers
+    /// cannot deadlock each other by acquiring in a different order.
+    async fn begin_job(
+        &self,
+        software_id: Option<&str>,
+        root: Option<&Path>,
+        acquire_permit: bool,
+    ) -> Result<JobGuard> {
+        let software = match software_id {
+            Some(id) => Some(self.scheduler.lock_software(id).await),
+            None => None,
+        };
+        let root_guard = match root {
+            Some(root) => Some(self.scheduler.lock_root(root).await),
+            None => None,
+        };
+        let root_lock = match (root, &self.root_lock) {
+            (Some(root), Some(lock)) => Some(lock.acquire(root).await?),
+            _ => None,
+        };
+        let permit = if acquire_permit {
+            Some(self.scheduler.acquire().await?)
+        } else {
+            None
+        };
+
+        Ok(JobGuard {
+            _software: software,
+            _root: root_guard,
+            _root_lock: root_lock,
+            _permit: permit,
+        })
     }
 
     fn resolve_base_root(&self, plan: &InstallPlan) -> Result<PathBuf> {
@@ -3210,6 +3602,32 @@ impl Session {
         Ok(warnings)
     }
 
+    /// Rejects artifact sources that could be fetched over an insecure scheme.
+    fn validate_source_transport(&self, plan: &InstallPlan) -> Result<()> {
+        if self.allow_insecure_transport {
+            return Ok(());
+        }
+
+        for artifact in &plan.software().artifacts {
+            for url in artifact
+                .source
+                .url
+                .iter()
+                .chain(artifact.source.mirrors.iter())
+            {
+                if url.scheme() != "https" {
+                    return Err(Error::Source(format!(
+                        "artifact `{}` uses source scheme `{}`; only https is allowed unless insecure transport is enabled",
+                        artifact.id,
+                        url.scheme()
+                    )));
+                }
+            }
+        }
+
+        Ok(())
+    }
+
     fn resolve_installers(
         &self,
         staged: &[(Artifact, FetchedArtifact)],
@@ -3260,630 +3678,10 @@ struct FinishJob<'a> {
     /// The journal this job owns, when a receipt store is configured.
     journal: Option<Journal>,
     elevated_artifacts: &'a HashSet<String>,
-    start_seq: u64,
+    /// Shared event sequence, so resumed jobs keep one monotonic counter.
+    seq: Arc<AtomicU64>,
+    /// The job's cancellation token (a child of the session token for
+    /// [`Session::start`] jobs).
+    cancel: &'a CancellationToken,
     warnings: Vec<String>,
-}
-
-struct Scheduler {
-    permits: Arc<Semaphore>,
-    software: std::sync::Mutex<HashMap<String, Arc<Mutex<()>>>>,
-    roots: std::sync::Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>,
-}
-
-impl Scheduler {
-    fn new(max_concurrency: usize) -> Self {
-        Self {
-            permits: Arc::new(Semaphore::new(max_concurrency)),
-            software: std::sync::Mutex::new(HashMap::new()),
-            roots: std::sync::Mutex::new(HashMap::new()),
-        }
-    }
-
-    async fn acquire(&self) -> Result<OwnedSemaphorePermit> {
-        self.permits
-            .clone()
-            .acquire_owned()
-            .await
-            .map_err(|_| Error::Internal("scheduler semaphore was closed".to_owned()))
-    }
-
-    async fn lock_software(&self, software_id: &str) -> OwnedMutexGuard<()> {
-        let mutex = {
-            let mut software = self
-                .software
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            software
-                .entry(software_id.to_owned())
-                .or_insert_with(|| Arc::new(Mutex::new(())))
-                .clone()
-        };
-        mutex.lock_owned().await
-    }
-
-    async fn lock_root(&self, root: &Path) -> OwnedMutexGuard<()> {
-        let mutex = {
-            let mut roots = self
-                .roots
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            roots
-                .entry(root.to_path_buf())
-                .or_insert_with(|| Arc::new(Mutex::new(())))
-                .clone()
-        };
-        mutex.lock_owned().await
-    }
-}
-
-fn default_max_concurrency() -> usize {
-    std::thread::available_parallelism()
-        .map(|parallelism| parallelism.get())
-        .unwrap_or(1)
-        .min(4)
-}
-
-fn resolve_user_data_path(template: &str, folders: &dyn KnownFolders) -> Result<PathBuf> {
-    let mut resolved = String::with_capacity(template.len());
-    let mut rest = template;
-
-    while let Some(start) = rest.find('{') {
-        let Some(end_offset) = rest[start..].find('}') else {
-            return Err(Error::Plan(format!(
-                "unterminated placeholder in user data path `{template}`"
-            )));
-        };
-        let end = start + end_offset;
-        resolved.push_str(&rest[..start]);
-
-        let name = &rest[start + 1..end];
-        let folder = folders.folder(name).ok_or_else(|| {
-            Error::Plan(format!(
-                "unknown folder `{{{name}}}` in user data path `{template}`"
-            ))
-        })?;
-        resolved.push_str(&folder.to_string_lossy());
-
-        rest = &rest[end + 1..];
-    }
-
-    resolved.push_str(rest);
-    Ok(PathBuf::from(resolved))
-}
-
-fn validate_user_data_path(path: &Path, install_root: &Path) -> Result<()> {
-    if !path.is_absolute() {
-        return Err(Error::Plan(format!(
-            "user data path `{}` is not absolute",
-            path.display()
-        )));
-    }
-
-    if path
-        .components()
-        .any(|component| matches!(component, Component::ParentDir))
-    {
-        return Err(Error::Plan(format!(
-            "user data path `{}` contains `..`",
-            path.display()
-        )));
-    }
-
-    if install_root.starts_with(path) {
-        return Err(Error::Plan(format!(
-            "user data path `{}` contains the install root",
-            path.display()
-        )));
-    }
-
-    Ok(())
-}
-
-fn validate_receipt_paths(receipt: &Receipt) -> Result<()> {
-    for file in &receipt.files {
-        if !is_safe_receipt_path(&file.path) {
-            return Err(Error::UnsafeReceiptPath {
-                path: file.path.display().to_string(),
-            });
-        }
-    }
-
-    for directory in &receipt.directories {
-        if !is_safe_receipt_path(directory) {
-            return Err(Error::UnsafeReceiptPath {
-                path: directory.display().to_string(),
-            });
-        }
-    }
-
-    Ok(())
-}
-
-fn owned_state(receipt: &Receipt) -> Result<Option<StateFile>> {
-    Ok(read_state(&receipt.install_root)?.filter(|state| state.install_id == receipt.install_id))
-}
-
-async fn shared_files(receipt: &Receipt, store: &dyn ReceiptStore) -> Result<HashSet<PathBuf>> {
-    let mut shared = HashSet::new();
-
-    for other in store.list().await? {
-        if other.install_id == receipt.install_id || other.install_root != receipt.install_root {
-            continue;
-        }
-
-        for file in &other.files {
-            let owned_with_same_hash = receipt
-                .files
-                .iter()
-                .any(|own| own.path == file.path && own.sha256.eq_ignore_ascii_case(&file.sha256));
-            if owned_with_same_hash {
-                shared.insert(file.path.clone());
-            }
-        }
-    }
-
-    Ok(shared)
-}
-
-#[cfg(feature = "shims")]
-fn create_shims(
-    artifact: &Artifact,
-    install_root: &Path,
-) -> Result<(Vec<InstalledFile>, Vec<PathBuf>)> {
-    use std::io::Write as _;
-
-    if artifact.expose.is_empty() {
-        return Ok((Vec::new(), Vec::new()));
-    }
-
-    let bin = install_root.join("bin");
-    let mut directories = Vec::new();
-    create_install_dir(&bin, install_root, &mut directories)?;
-
-    let mut files = Vec::new();
-    for expose in &artifact.expose {
-        let target = install_root.join(&expose.path);
-
-        #[cfg(windows)]
-        let (name, contents) = (
-            format!("{}.cmd", expose.command),
-            format!("@echo off\r\n\"{}\" %*\r\n", target.display()),
-        );
-        #[cfg(not(windows))]
-        let (name, contents) = (
-            expose.command.clone(),
-            format!("#!/bin/sh\nexec \"{}\" \"$@\"\n", target.display()),
-        );
-
-        let path = bin.join(name);
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&path)
-            .map_err(|error| {
-                if error.kind() == std::io::ErrorKind::AlreadyExists {
-                    Error::Plan(format!("shim `{}` already exists", path.display()))
-                } else {
-                    Error::Io(error)
-                }
-            })?;
-        file.write_all(contents.as_bytes())?;
-
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-
-            let mut permissions = file.metadata()?.permissions();
-            permissions.set_mode(0o755);
-            std::fs::set_permissions(&path, permissions)?;
-        }
-
-        files.push(InstalledFile { path });
-    }
-
-    Ok((files, directories))
-}
-
-#[cfg(feature = "shims")]
-fn create_install_dir(path: &Path, install_root: &Path, created: &mut Vec<PathBuf>) -> Result<()> {
-    if path.exists() {
-        return Ok(());
-    }
-
-    if !path.starts_with(install_root) {
-        return Err(Error::Plan(format!(
-            "directory `{}` escapes the install root",
-            path.display()
-        )));
-    }
-
-    if let Some(parent) = path.parent() {
-        create_install_dir(parent, install_root, created)?;
-    }
-
-    std::fs::create_dir(path)?;
-    created.push(path.to_path_buf());
-    Ok(())
-}
-
-fn build_environment(
-    plan: &InstallPlan,
-    install_root: &Path,
-    entries: &[JournalArtifact],
-) -> EnvironmentPlan {
-    let root = install_root.display().to_string();
-    let installed_ids: HashSet<&str> = entries
-        .iter()
-        .map(|entry| entry.artifact_id.as_str())
-        .collect();
-    let mut environment = EnvironmentPlan::default();
-    let mut seen_paths = std::collections::HashSet::new();
-
-    for artifact in plan.artifacts_in_install_order() {
-        if !installed_ids.contains(artifact.id.as_str()) {
-            continue;
-        }
-        let Some(spec) = &artifact.environment else {
-            continue;
-        };
-
-        for (name, value) in &spec.vars {
-            environment
-                .vars
-                .insert(name.clone(), value.replace("{install_root}", &root));
-        }
-
-        for path in &spec.path {
-            let resolved = install_root.join(path);
-            if seen_paths.insert(resolved.clone()) {
-                environment.path.push(resolved);
-            }
-        }
-    }
-
-    #[cfg(feature = "shims")]
-    if plan
-        .software()
-        .artifacts
-        .iter()
-        .any(|artifact| installed_ids.contains(artifact.id.as_str()) && !artifact.expose.is_empty())
-    {
-        let bin = install_root.join("bin");
-        if seen_paths.insert(bin.clone()) {
-            environment.path.push(bin);
-        }
-    }
-
-    environment
-}
-
-fn build_receipt(
-    install_id: String,
-    plan: &InstallPlan,
-    software: &Software,
-    install_root: &Path,
-    entries: &[JournalArtifact],
-) -> Result<Receipt> {
-    let mut files = Vec::new();
-    let mut directories = Vec::new();
-
-    for entry in entries {
-        files.extend(entry.files.iter().cloned());
-        directories.extend(entry.directories.iter().cloned());
-    }
-
-    Ok(Receipt {
-        schema_version: RECEIPT_SCHEMA_VERSION,
-        install_id,
-        software_id: software.id.clone(),
-        software_version: software.version.to_string(),
-        scope: plan.scope(),
-        install_root: install_root.to_path_buf(),
-        files,
-        directories,
-        uninstall: uninstall_descriptors(plan, entries),
-        installed_at_unix: unix_now(),
-    })
-}
-
-/// Installer kinds that can write outside the install root.
-fn is_system_install_kind(kind: &str) -> bool {
-    matches!(
-        kind,
-        "windows.msi" | "windows.exe" | "macos.pkg" | "macos.dmg" | "linux.deb" | "linux.rpm"
-    )
-}
-
-/// Journal paths must be plain relative components (no roots, no `..`).
-fn is_safe_journal_path(path: &Path) -> bool {
-    !path.as_os_str().is_empty()
-        && path
-            .components()
-            .all(|component| matches!(component, std::path::Component::Normal(_)))
-}
-
-/// Records one finished artifact in journal/receipt form: root-relative files
-/// with the hash they had at install time, plus their directories.
-fn journal_artifact(
-    artifact: &Artifact,
-    installed: &InstalledArtifact,
-    install_root: &Path,
-) -> Result<JournalArtifact> {
-    let mut files = Vec::new();
-    for file in &installed.files {
-        let relative = relative_to_root(&file.path, install_root)?;
-        let metadata = std::fs::metadata(&file.path)?;
-        let sha256 = sha256_file(&file.path)?;
-        files.push(ReceiptFile {
-            path: relative,
-            size: metadata.len(),
-            sha256,
-        });
-    }
-
-    let directories = installed
-        .directories
-        .iter()
-        .map(|directory| relative_to_root(directory, install_root))
-        .collect::<Result<Vec<_>>>()?;
-
-    Ok(JournalArtifact {
-        artifact_id: installed.artifact_id.clone(),
-        kind: artifact.installer.kind().to_owned(),
-        files,
-        directories,
-    })
-}
-
-fn uninstall_descriptors(
-    plan: &InstallPlan,
-    entries: &[JournalArtifact],
-) -> Vec<UninstallDescriptor> {
-    let installed_ids: HashSet<&str> = entries
-        .iter()
-        .map(|entry| entry.artifact_id.as_str())
-        .collect();
-    let mut descriptors = Vec::new();
-
-    for artifact in plan.artifacts_in_install_order() {
-        if !installed_ids.contains(artifact.id.as_str()) {
-            continue;
-        }
-        let scope = artifact.effective_scope(plan.scope());
-        match &artifact.installer {
-            InstallerSpec::WindowsMsi(spec) => {
-                descriptors.push(UninstallDescriptor::WindowsMsi {
-                    product_code: spec.product_code.clone(),
-                    scope,
-                });
-            }
-            InstallerSpec::LinuxDeb(spec) if scope == Scope::Machine => {
-                if let Some(package) = &spec.package {
-                    descriptors.push(UninstallDescriptor::LinuxDeb {
-                        package: package.clone(),
-                        scope,
-                    });
-                }
-            }
-            InstallerSpec::LinuxRpm(spec) if scope == Scope::Machine => {
-                if let Some(package) = &spec.package {
-                    descriptors.push(UninstallDescriptor::LinuxRpm {
-                        package: package.clone(),
-                        scope,
-                    });
-                }
-            }
-            _ => {}
-        }
-    }
-
-    descriptors
-}
-
-fn is_safe_receipt_path(path: &Path) -> bool {
-    path.to_str()
-        .map(|value| !is_unsafe_relative_path(value))
-        .unwrap_or(false)
-}
-
-fn relative_to_root(path: &Path, root: &Path) -> Result<PathBuf> {
-    path.strip_prefix(root).map(Path::to_path_buf).map_err(|_| {
-        Error::Receipt(format!(
-            "installed path `{}` is outside install root `{}`",
-            path.display(),
-            root.display()
-        ))
-    })
-}
-
-/// Downgrades a fetch/verification failure of an `optional` artifact to a
-/// warning. Install-phase failures are never downgraded: they may leave files
-/// behind that no receipt can prove, so the job must fail instead.
-fn skip_optional(
-    artifact: &Artifact,
-    error: Error,
-    events: &mut EventEmitter<'_>,
-    warnings: &mut Vec<String>,
-) -> Result<()> {
-    if !artifact.optional || matches!(error, Error::Cancelled) {
-        return Err(error);
-    }
-
-    let message = format!("optional artifact `{}` skipped: {error}", artifact.id);
-    events.emit_warning(Some(&artifact.id), &message);
-    warnings.push(message);
-    Ok(())
-}
-
-fn risks_for(artifact: &Artifact, scope: Scope) -> &'static [RiskKind] {
-    match &artifact.installer {
-        InstallerSpec::ArchiveZip(_) => &[],
-        InstallerSpec::WindowsMsi(_) => &[RiskKind::SystemPackageManager],
-        InstallerSpec::LinuxDeb(_) => {
-            if scope == Scope::Machine {
-                &[RiskKind::SystemPackageManager]
-            } else {
-                &[]
-            }
-        }
-        InstallerSpec::LinuxRpm(_) => {
-            if scope == Scope::Machine {
-                &[RiskKind::SystemPackageManager]
-            } else {
-                &[]
-            }
-        }
-        InstallerSpec::WindowsPortable(_) => &[],
-        InstallerSpec::Custom(_) => &[RiskKind::RunScript],
-        InstallerSpec::AppImage(_) => &[],
-        InstallerSpec::WindowsExe(_) => &[RiskKind::SystemPackageManager],
-        InstallerSpec::MacosPkg(_) => &[RiskKind::SystemPackageManager, RiskKind::Elevation],
-        InstallerSpec::ArchiveTarGz(_) => &[],
-        InstallerSpec::ArchiveTarXz(_) => &[],
-        InstallerSpec::MacosDmg(_) => {
-            if scope == Scope::Machine {
-                &[RiskKind::Elevation]
-            } else {
-                &[]
-            }
-        }
-    }
-}
-
-struct EventEmitter<'a> {
-    sink: Option<&'a dyn EventSink>,
-    clock: &'a dyn Clock,
-    software_id: String,
-    seq: u64,
-}
-
-impl EventEmitter<'_> {
-    fn emit(&mut self, phase: Phase, artifact_id: Option<&str>) {
-        let timestamp = self.clock.now();
-        self.emit_with_at(
-            phase,
-            EventSeverity::Info,
-            artifact_id,
-            None,
-            None,
-            timestamp,
-        );
-    }
-
-    fn emit_progress(
-        &mut self,
-        artifact_id: Option<&str>,
-        progress: Progress,
-        timestamp: SystemTime,
-    ) {
-        self.emit_with_at(
-            Phase::Fetching,
-            EventSeverity::Info,
-            artifact_id,
-            None,
-            Some(progress),
-            timestamp,
-        );
-    }
-
-    fn emit_warning(&mut self, artifact_id: Option<&str>, message: &str) {
-        let timestamp = self.clock.now();
-        self.emit_with_at(
-            Phase::Warning,
-            EventSeverity::Warning,
-            artifact_id,
-            Some(message.to_owned()),
-            None,
-            timestamp,
-        );
-    }
-
-    fn emit_with_at(
-        &mut self,
-        phase: Phase,
-        severity: EventSeverity,
-        artifact_id: Option<&str>,
-        message: Option<String>,
-        progress: Option<Progress>,
-        timestamp: SystemTime,
-    ) {
-        if let Some(sink) = self.sink {
-            self.seq += 1;
-            sink.emit(Event {
-                seq: self.seq,
-                timestamp,
-                phase,
-                severity,
-                software_id: self.software_id.clone(),
-                artifact_id: artifact_id.map(str::to_owned),
-                message,
-                progress,
-            });
-        }
-    }
-}
-
-struct ProgressUpdate {
-    progress: Progress,
-    at: SystemTime,
-}
-
-struct ChannelProgressSink {
-    tx: tokio::sync::mpsc::UnboundedSender<ProgressUpdate>,
-    clock: Arc<dyn Clock>,
-}
-
-impl ProgressSink for ChannelProgressSink {
-    fn report(&self, downloaded_bytes: u64, total_bytes: Option<u64>) {
-        let _ = self.tx.send(ProgressUpdate {
-            progress: Progress {
-                downloaded_bytes,
-                total_bytes,
-            },
-            at: self.clock.now(),
-        });
-    }
-}
-
-struct ProgressCoalescer {
-    last_emit: Option<SystemTime>,
-    last_percent: u64,
-}
-
-impl ProgressCoalescer {
-    fn new() -> Self {
-        Self {
-            last_emit: None,
-            last_percent: 0,
-        }
-    }
-
-    fn accept(&mut self, update: &ProgressUpdate) -> bool {
-        let progress = &update.progress;
-        let percent = progress.total_bytes.map(|total| {
-            progress
-                .downloaded_bytes
-                .saturating_mul(100)
-                .checked_div(total)
-                .unwrap_or(100)
-        });
-        let elapsed = self
-            .last_emit
-            .map(|last| update.at.duration_since(last).unwrap_or_default())
-            .unwrap_or(Duration::MAX);
-        let percent_due = percent
-            .map(|value| value > self.last_percent)
-            .unwrap_or(false);
-        let final_update = progress.total_bytes == Some(progress.downloaded_bytes);
-
-        if elapsed >= Duration::from_millis(100) || percent_due || final_update {
-            self.last_emit = Some(update.at);
-            if let Some(value) = percent {
-                self.last_percent = value;
-            }
-            true
-        } else {
-            false
-        }
-    }
 }

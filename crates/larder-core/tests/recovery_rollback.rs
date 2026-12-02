@@ -254,6 +254,7 @@ async fn rollback_refuses_when_a_receipt_still_owns_the_root() {
         install_root: Some(install_root.clone()),
         phase: larder_core::JournalPhase::Installing,
         completed: Vec::new(),
+        staging_root: None,
     };
     journal.completed.push(larder_core::JournalArtifact {
         artifact_id: "first".to_owned(),
@@ -310,6 +311,7 @@ async fn rollback_refuses_system_level_vendor_installs() {
             files: Vec::new(),
             directories: Vec::new(),
         }],
+        staging_root: None,
     };
     fixture
         .store

@@ -41,6 +41,7 @@ async fn install_appimage(source: &Path, install_root: &Path) -> Result<Installe
             artifact,
             fetched: &fetched,
             install_root,
+            staging_root: &install_root.join(".larder-staging"),
             scope: Scope::Private,
         })
         .await

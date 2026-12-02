@@ -13,6 +13,7 @@ readme = "README.md"
 default = ["hmac", "shims"]
 hmac = ["dep:hmac"]
 shims = []
+tracing = ["dep:tracing"]
 
 [dependencies]
 serde.workspace = true
@@ -27,6 +28,7 @@ sha2.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true
 minisign-verify.workspace = true
+tracing = { workspace = true, optional = true }
 
 [dev-dependencies]
 tempfile.workspace = true

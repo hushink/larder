@@ -45,7 +45,7 @@ let manifest = Manifest::from_toml(toml_str)?;              // schema_version = 
 let manifest = Manifest::from_signed_toml(bytes, sig, keys)?; // verify raw bytes, then parse
 ```
 
-Manifests can also be built without TOML:
+Manifests can also be built without TOML, and any `Manifest` can be serialized back to TOML:
 
 ```rust
 use larder::{
@@ -156,14 +156,19 @@ Layout for every scope:
 - Linux: `$XDG_DATA_HOME/larder` (or `~/.local/share/larder`) / `/opt/larder`
 - macOS: `~/Library/Application Support/Larder` / `/Library/Application Support/Larder`
 
+`InstallPlan::with_scope` lets the host choose the scope at runtime (for example an
+"install for all users" checkbox). The plan is re-validated on install, so `Private` still
+requires a private root.
+
 ## 4. Building a session
 
 | Builder method | Required for | Purpose |
 |---|---|---|
-| `fetcher(Arc<dyn Fetcher>)` | install | Downloads artifacts (`larder-shaul` or custom). |
+| `fetcher(Arc<dyn Fetcher>)` | install | Downloads artifacts (`larder-shaul`, `LocalFetcher` for `file://` sources with `allow_insecure_transport`, or custom). |
 | `work_dir(path)` | install | Staging directory. |
 | `installer(Arc<dyn Installer>)` | install | Register a kind. Register every kind used by manifests. |
 | `installer_factory(Arc<dyn InstallerFactory>)` | optional | Fallback when no registered installer matches a spec. |
+| `auto_rollback(bool)` | optional | Roll back files when an install-phase failure occurs (default off). |
 | `receipt_store(Arc<dyn ReceiptStore>)` | receipts, uninstall, upgrade guard | `JsonReceiptStore` is the default store. |
 | `root_policy(Arc<dyn RootPolicy>)` | User/Machine | `StdRootPolicy`. |
 | `root_lock(Arc<dyn RootLock>)` | optional | `StdRootLock` adds cross-process advisory locks. |
@@ -469,12 +474,28 @@ impl Installer for MyInstaller {
 ## 13. Events, progress, cancellation, scheduling
 
 - `EventSink::emit` is synchronous and must not block. Events carry `seq` (monotonic per job),
-  timestamp, `phase`, `severity` (`Info` / `Warning` / `Error`), software id, artifact id,
-  optional `message`, and optional progress.
+  timestamp, `phase`, `severity` (`Info` / `Warning` / `Error`), `install_id`, software id,
+  artifact id, optional `message`, and optional progress.
+- A failed job emits `Phase::Failed` before the error is returned. Cancellation emits
+  `Phase::Cancelled` and never `Phase::Failed`.
+- Phases follow the documented flow: `Preflight`, `Fetching`, `Verifying`, `Staging`,
+  `AwaitingApproval`, `AwaitingElevation`, `Installing`, `VerifyInstall`, `Committing`,
+  `Cleanup`, and `Done`; uninstall emits `Uninstalling`, `Cleanup`, and `Done`. `Warning`,
+  `Failed`, `Cancelled`, and `RecoveryRequired` are out-of-band phases.
+- `Session::start(plan)` returns a `JobHandle` whose `id()` is the install id. Call
+  `JobHandle::cancel()` to stop only that job; a session-wide cancel still stops every job.
+  Dropping the handle does not cancel the job. `start` must run inside a tokio runtime.
 - Codesign and other non-fatal problems are emitted as `Phase::Warning` events with a message and
-  `EventSeverity::Warning`.
+  `EventSeverity::Warning`. Warning events carry a stable `code` (`requires_system`,
+  `signature_warning`, `optional_skipped`); `message` is the English fallback.
+- `ApprovalRequest.summary_code` identifies the approval (`install`, `uninstall`,
+  `persist_environment`, `rollback_recovery`, `user_data_delete`); `summary` is the English
+  fallback. Risk items are already structured by `RiskKind`.
 - Ready-made adapters: `ChannelSink` (tokio mpsc), `BlockingChannelSink` (std mpsc), and
   `CallbackSink`. The UI thread drains the receiver; the engine never waits for it.
+- With the `tracing` feature enabled, the session installs `TracingLogger` and `TracingObserver`
+  when the host did not supply its own, forwarding records to `tracing` without installing a
+  global subscriber.
 - `Logger` and `Observer` are replaceable diagnostic seams
   (`SessionBuilder::logger` / `observer`), both no-op by default. Log records carry level,
   target, message, and software/install/artifact ids; observations are spans
@@ -499,7 +520,7 @@ impl Installer for MyInstaller {
 |---|---|
 | `StdRootPolicy` | Platform default User/Machine roots. |
 | `StdRootLock::new()` | 30 s advisory lock at `<root>/.larder.lock`. |
-| `StdProcessRunner::new(timeout)` | Child process execution with timeout + output capture. |
+| `StdProcessRunner::new(timeout)` | Child process execution with timeout + bounded output capture (`with_output_limit`, default 64 KiB per stream). |
 | `StdElevationActionExecutor` | Executes envelope actions (run inside the elevated process). |
 | `StdKnownFolders` | `{appdata}`, `{local_appdata}`, `{home}` for user_data. |
 | `default_environment_store()` | Platform environment persistence store. |
@@ -510,16 +531,30 @@ impl Installer for MyInstaller {
 
 ## 15. Blocking facade
 
-`BlockingSession` owns a current-thread tokio runtime and exposes `install`, `install_with_elevation`,
-`resume_after_elevation`, `upgrade`, `upgrade_with`, `persist_environment`, `uninstall`,
-`uninstall_with_elevation`, and `resume_uninstall_after_elevation`. Do not call it from inside
-another tokio runtime on the same thread.
+`BlockingSession` owns a current-thread tokio runtime and mirrors the async API: `install`,
+`install_many`, `install_many_with_elevation`, `install_with_elevation`, `resume_after_elevation`,
+`upgrade`, `upgrade_with`,
+`persist_environment`, `uninstall`, `uninstall_with_elevation`,
+`resume_uninstall_after_elevation`, `resume_recovery`, `rollback_recovery`, and
+`abandon_recovery`. Do not call it from inside another tokio runtime on the same thread.
 
 ## 16. Errors
 
-`Error` is `#[non_exhaustive]` and includes plan/manifest, fetch, verify, approval, elevation,
-installer, receipt, conflict, unsupported, IO, cancelled, lock, recovery, and environment variants.
-`Display` is English and `source()` chains are preserved. Public APIs do not panic.
+`Error` is `#[non_exhaustive]` and includes plan/manifest, source, fetch, verify, approval,
+elevation, installer, receipt, conflict, unsupported, IO, cancelled, lock, recovery, and
+environment variants. `Display` is English and `source()` chains are preserved. Public APIs do
+not panic.
+
+Every variant has a stable `code()` (for example `"cancelled"`, `"verify_mismatch"`,
+`"approval_denied"`) for localization and metrics; codes never change for a released variant.
+
+Manifest parse failures surface as `Error::Manifest(ManifestError)`. The TOML error stays behind
+`source()`, so upgrading the TOML crate is not a public API change.
+
+Sources must use HTTPS by default. Plain HTTP and other schemes are rejected with
+`Error::Source` before any fetch unless the host opts in with
+`SessionBuilder::allow_insecure_transport(true)`. Artifacts with neither a URL nor a mirror fail
+`plan.validate()`.
 
 ## 17. Testing with larder-testkit
 
@@ -530,7 +565,9 @@ directories for the filesystem and fakes only at the documented seams.
 ## 18. Status and limitations in 0.1.0
 
 Cargo features: `hmac` (receipt + elevation-envelope MAC) and `shims` (`expose` →
-`<install_root>/bin`) are enabled by default. With `--no-default-features`,
+`<install_root>/bin`) are enabled by default. `tracing` is optional and off by default; when
+enabled, the session forwards diagnostic records to `tracing` unless the host supplies its own
+`Logger` / `Observer`. With `--no-default-features`,
 `with_hmac_key` / `with_mac` disappear from the API; receipts carrying `receipt.mac` and envelopes
 carrying a MAC are rejected rather than trusted; and any non-empty `expose` fails
 `plan.validate()` with `Error::Unsupported`.
@@ -555,7 +592,8 @@ Implemented: manifests/signatures, plans, scopes/layout, installers listed in §
 elevation install/uninstall, receipts/index/HMAC, environment persistence/revert, user_data rules,
 upgrades (SideBySide/VendorManaged/InPlace), scheduling/locks/cancellation, journal v2 crash
 recovery (resume/rollback/abandon), process inspection, optional artifacts + `skip_artifacts`,
-informational `requires_system`, vendor artifact-level `scope`, `hmac`/`shims` feature gating.
+informational `requires_system`, vendor artifact-level `scope`, `hmac`/`shims` feature gating,
+staging (`<install_root>/.larder-staging`, recorded in the journal), and opt-in automatic rollback.
 
 Not yet implemented (reserved or rejected):
 
@@ -565,3 +603,7 @@ Not yet implemented (reserved or rejected):
   `Error::Elevation`.
 - Persistent environment is User-scope only.
 - Vendor uninstall descriptors exist for MSI and Machine deb/rpm only.
+- Automatic rollback is opt-in (`SessionBuilder::auto_rollback`). It is off by default; when on,
+  an install-phase failure removes files the journal still proves and clears the journal. Vendor
+  installs that may own system state are never rolled back automatically, and a file that cannot
+  be removed keeps the journal for manual recovery.

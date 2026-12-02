@@ -142,6 +142,11 @@ pub struct Journal {
     /// Artifacts whose installers returned successfully, in install order.
     #[serde(default)]
     pub completed: Vec<JournalArtifact>,
+    /// The staging root this job wrote to, inside the install root.
+    ///
+    /// Recorded so resume can reuse it and rollback/abandon can remove it.
+    #[serde(default)]
+    pub staging_root: Option<PathBuf>,
 }
 
 /// The last stage a job reached.
