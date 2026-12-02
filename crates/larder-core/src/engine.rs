@@ -270,6 +270,9 @@ pub struct InstallCtx<'a> {
     pub artifact: &'a Artifact,
     pub fetched: &'a FetchedArtifact,
     pub install_root: &'a Path,
+    /// The job's staging root inside the install root. Installers that stage
+    /// write under `staging_root/<artifact_id>` and move the result into place.
+    pub staging_root: &'a Path,
     pub scope: Scope,
 }
 
@@ -1511,6 +1514,7 @@ impl Session {
                     install_root: Some(install_root.clone()),
                     phase: JournalPhase::Started,
                     completed: Vec::new(),
+                    staging_root: Some(install_root.join(".larder-staging")),
                 };
                 store.save_journal(&record).await?;
                 journal = Some(record);
@@ -1850,6 +1854,7 @@ impl Session {
                 artifact,
                 fetched,
                 install_root,
+                staging_root: &install_root.join(".larder-staging"),
                 scope: artifact.effective_scope(plan.scope()),
             })?;
             if let Some(elevation) = elevation {
@@ -1922,6 +1927,7 @@ impl Session {
     }
 
     async fn finish_job(&self, job: FinishJob<'_>) -> Result<Outcome> {
+        let staging_root = job.install_root.join(".larder-staging");
         let FinishJob {
             plan,
             base_root,
@@ -2001,6 +2007,7 @@ impl Session {
                     artifact: &artifact,
                     fetched: &fetched,
                     install_root,
+                    staging_root: &staging_root,
                     scope: artifact.effective_scope(plan.scope()),
                 })
                 .await
@@ -2142,6 +2149,8 @@ impl Session {
         if let Some(store) = &self.receipt_store {
             store.clear_journal(install_id).await?;
         }
+        // The job succeeded; nothing in the staging root is needed anymore.
+        let _ = std::fs::remove_dir_all(install_root.join(".larder-staging"));
         events.emit(Phase::Cleanup, None);
 
         let installed = receipt_entries
@@ -3191,6 +3200,7 @@ impl Session {
         }
 
         report.install_root_removed = std::fs::remove_dir(install_root).is_ok();
+        remove_staging_root(&journal)?;
         store.clear_journal(install_id).await?;
 
         self.log(
@@ -3219,6 +3229,9 @@ impl Session {
             .receipt_store
             .as_ref()
             .ok_or(Error::MissingReceiptStore)?;
+        if let Some(journal) = store.load_journal(install_id).await? {
+            remove_staging_root(&journal)?;
+        }
         store.clear_journal(install_id).await?;
         self.log(
             LogLevel::Info,

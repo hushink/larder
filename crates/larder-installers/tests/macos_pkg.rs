@@ -87,6 +87,7 @@ async fn run_install(
             artifact,
             fetched: &fetched,
             install_root: base.path(),
+            staging_root: &base.path().join(".larder-staging"),
             scope: Scope::Private,
         })
         .await;
@@ -279,6 +280,7 @@ async fn pkg_elevation_plan_declares_the_installer_program() {
             artifact,
             fetched: &fetched,
             install_root: base.path(),
+            staging_root: &base.path().join(".larder-staging"),
             scope: Scope::Private,
         })
         .expect("elevation plan")

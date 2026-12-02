@@ -47,19 +47,18 @@ impl Installer for ArchiveTarGzInstaller {
             None => ctx.install_root.to_path_buf(),
         };
 
-        // Extraction is CPU and disk bound; run it off the async runtime.
+        // Extraction is CPU and disk bound; run it off the async runtime. The
+        // archive is unpacked into staging first and moved into place only
+        // after every entry passed its checks.
         let archive_path = ctx.fetched.path.clone();
-        let install_root = ctx.install_root.to_path_buf();
+        let staging = ctx.staging_root.join(&ctx.artifact.id);
         let strip_components = spec.strip_components as usize;
         let limits = self.limits.clone();
         let (files, directories) = tokio::task::spawn_blocking(move || {
-            extract(
-                &archive_path,
-                &destination,
-                &install_root,
-                strip_components,
-                &limits,
-            )
+            std::fs::create_dir_all(&staging)?;
+            let (files, directories) =
+                extract(&archive_path, &staging, &staging, strip_components, &limits)?;
+            crate::move_staged(&staging, &destination, &files, &directories)
         })
         .await
         .map_err(|error| Error::Archive(format!("tar.gz extraction task failed: {error}")))??;

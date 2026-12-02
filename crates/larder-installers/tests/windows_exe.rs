@@ -86,6 +86,7 @@ async fn run_install(
             artifact,
             fetched: &fetched,
             install_root: base.path(),
+            staging_root: &base.path().join(".larder-staging"),
             scope: Scope::Private,
         })
         .await;

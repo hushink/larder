@@ -122,6 +122,7 @@ async fn install_msi(
             artifact,
             fetched: &fetched,
             install_root,
+            staging_root: &install_root.join(".larder-staging"),
             scope: Scope::Private,
         })
         .await

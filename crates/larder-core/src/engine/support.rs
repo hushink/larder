@@ -365,6 +365,23 @@ pub(super) fn uninstall_descriptors(
     descriptors
 }
 
+/// Removes the job's staging root, but only the fixed directory the engine
+/// records inside the install root. Anything else is left untouched.
+pub(super) fn remove_staging_root(journal: &Journal) -> Result<()> {
+    let (Some(staging), Some(install_root)) = (&journal.staging_root, &journal.install_root) else {
+        return Ok(());
+    };
+    if staging != &install_root.join(".larder-staging") {
+        return Ok(());
+    }
+
+    match std::fs::remove_dir_all(staging) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error.into()),
+    }
+}
+
 pub(super) fn is_safe_receipt_path(path: &Path) -> bool {
     path.to_str()
         .map(|value| !is_unsafe_relative_path(value))
