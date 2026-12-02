@@ -447,6 +447,10 @@ impl Installer for MyInstaller {
   可选 `message` 与可选进度。
 - 失败的 Job 在返回错误前发出 `Phase::Failed`；取消发出 `Phase::Cancelled`，不会发
   `Phase::Failed`。
+- 阶段遵循文档化流程：`Preflight`、`Fetching`、`Verifying`、`Staging`、`AwaitingApproval`、
+  `AwaitingElevation`、`Installing`、`VerifyInstall`、`Committing`、`Cleanup`、`Done`；
+  卸载发出 `Uninstalling`、`Cleanup`、`Done`。`Warning`、`Failed`、`Cancelled`、
+  `RecoveryRequired` 为带外阶段。
 - `Session::start(plan)` 返回 `JobHandle`，其 `id()` 即 install id。调用
   `JobHandle::cancel()` 只停止该作业；会话级取消仍会停止所有作业。丢弃句柄不会取消作业。
   `start` 必须在 tokio runtime 内调用。

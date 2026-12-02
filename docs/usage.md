@@ -477,6 +477,10 @@ impl Installer for MyInstaller {
   artifact id, optional `message`, and optional progress.
 - A failed job emits `Phase::Failed` before the error is returned. Cancellation emits
   `Phase::Cancelled` and never `Phase::Failed`.
+- Phases follow the documented flow: `Preflight`, `Fetching`, `Verifying`, `Staging`,
+  `AwaitingApproval`, `AwaitingElevation`, `Installing`, `VerifyInstall`, `Committing`,
+  `Cleanup`, and `Done`; uninstall emits `Uninstalling`, `Cleanup`, and `Done`. `Warning`,
+  `Failed`, `Cancelled`, and `RecoveryRequired` are out-of-band phases.
 - `Session::start(plan)` returns a `JobHandle` whose `id()` is the install id. Call
   `JobHandle::cancel()` to stop only that job; a session-wide cancel still stops every job.
   Dropping the handle does not cancel the job. `start` must run inside a tokio runtime.
