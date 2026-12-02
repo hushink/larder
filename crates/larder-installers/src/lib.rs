@@ -39,6 +39,7 @@ use larder_core::{
 use zip::ZipArchive;
 
 /// Safety limits applied before extracting an archive.
+#[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArchiveLimits {
     pub max_entries: u64,
@@ -59,6 +60,38 @@ impl Default for ArchiveLimits {
             max_compression_ratio: 100,
             compression_ratio_min_size: 64 * 1024 * 1024,
         }
+    }
+}
+
+impl ArchiveLimits {
+    /// The default limits.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn with_max_entries(mut self, max_entries: u64) -> Self {
+        self.max_entries = max_entries;
+        self
+    }
+
+    pub fn with_max_file_size(mut self, max_file_size: u64) -> Self {
+        self.max_file_size = max_file_size;
+        self
+    }
+
+    pub fn with_max_total_size(mut self, max_total_size: u64) -> Self {
+        self.max_total_size = max_total_size;
+        self
+    }
+
+    pub fn with_compression_ratio(mut self, max_compression_ratio: u64) -> Self {
+        self.max_compression_ratio = max_compression_ratio;
+        self
+    }
+
+    pub fn with_compression_ratio_min_size(mut self, compression_ratio_min_size: u64) -> Self {
+        self.compression_ratio_min_size = compression_ratio_min_size;
+        self
     }
 }
 

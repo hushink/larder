@@ -91,14 +91,14 @@ async fn install_tar(
     };
 
     ArchiveTarGzInstaller::with_limits(limits)
-        .install(&InstallCtx {
+        .install(&InstallCtx::new(
             software,
             artifact,
-            fetched: &fetched,
+            &fetched,
             install_root,
-            staging_root: &install_root.join(".larder-staging"),
-            scope: Scope::Private,
-        })
+            &install_root.join(".larder-staging"),
+            Scope::Private,
+        ))
         .await
 }
 
@@ -173,10 +173,7 @@ async fn rejects_oversized_tar_entry() {
 
     write_tar_gz(&tar_path, &[("large.bin", b"0123456789")]);
 
-    let limits = ArchiveLimits {
-        max_file_size: 9,
-        ..ArchiveLimits::default()
-    };
+    let limits = ArchiveLimits::default().with_max_file_size(9);
 
     let error = install_tar(&install_root, &tar_path, limits)
         .await

@@ -258,18 +258,14 @@ async fn resume_after_a_commit_crash_only_rewrites_the_state_file() {
         .await
         .expect("save receipt");
 
-    let mut journal = larder_core::Journal {
-        schema_version: larder_core::JOURNAL_SCHEMA_VERSION,
-        install_id: install_id.to_owned(),
-        software_id: "demo-app".to_owned(),
-        software_version: "1.0.0".to_owned(),
-        created_at_unix: 1,
-        base_root: Some(fixture.root.clone()),
-        install_root: Some(install_root.clone()),
-        phase: larder_core::JournalPhase::Committing,
-        completed: Vec::new(),
-        staging_root: None,
-    };
+    let mut journal = larder_core::Journal::new(
+        install_id.to_owned(),
+        "demo-app".to_owned(),
+        "1.0.0".to_owned(),
+        1,
+    )
+    .with_roots(fixture.root.clone(), install_root.clone())
+    .with_phase(larder_core::JournalPhase::Committing);
     journal.completed.push(larder_core::JournalArtifact {
         artifact_id: "first".to_owned(),
         kind: "archive.zip".to_owned(),

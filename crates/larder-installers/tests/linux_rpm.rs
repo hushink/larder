@@ -71,14 +71,14 @@ async fn install_rpm(
     };
 
     installer
-        .install(&InstallCtx {
+        .install(&InstallCtx::new(
             software,
             artifact,
-            fetched: &fetched,
+            &fetched,
             install_root,
-            staging_root: &install_root.join(".larder-staging"),
+            &install_root.join(".larder-staging"),
             scope,
-        })
+        ))
         .await
 }
 

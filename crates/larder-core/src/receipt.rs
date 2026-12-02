@@ -123,6 +123,7 @@ pub struct ReceiptFile {
 /// and which artifacts already finished, so a crashed job can be resumed or
 /// rolled back without guessing. Version 1 journals load with the recovery
 /// fields unset and only support [`crate::Session::abandon_recovery`].
+#[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Journal {
     pub schema_version: u32,
@@ -147,6 +148,54 @@ pub struct Journal {
     /// Recorded so resume can reuse it and rollback/abandon can remove it.
     #[serde(default)]
     pub staging_root: Option<PathBuf>,
+}
+
+impl Journal {
+    /// Starts a journal for a job that has not recorded any roots or artifacts.
+    pub fn new(
+        install_id: impl Into<String>,
+        software_id: impl Into<String>,
+        software_version: impl Into<String>,
+        created_at_unix: u64,
+    ) -> Self {
+        Self {
+            schema_version: JOURNAL_SCHEMA_VERSION,
+            install_id: install_id.into(),
+            software_id: software_id.into(),
+            software_version: software_version.into(),
+            created_at_unix,
+            base_root: None,
+            install_root: None,
+            phase: JournalPhase::Started,
+            completed: Vec::new(),
+            staging_root: None,
+        }
+    }
+
+    /// Records the base and versioned install roots.
+    pub fn with_roots(mut self, base_root: PathBuf, install_root: PathBuf) -> Self {
+        self.base_root = Some(base_root);
+        self.install_root = Some(install_root);
+        self
+    }
+
+    /// Records how far the job got.
+    pub fn with_phase(mut self, phase: JournalPhase) -> Self {
+        self.phase = phase;
+        self
+    }
+
+    /// Records the artifacts that already finished.
+    pub fn with_completed(mut self, completed: Vec<JournalArtifact>) -> Self {
+        self.completed = completed;
+        self
+    }
+
+    /// Records the staging root the job writes to.
+    pub fn with_staging_root(mut self, staging_root: Option<PathBuf>) -> Self {
+        self.staging_root = staging_root;
+        self
+    }
 }
 
 /// The last stage a job reached.

@@ -58,14 +58,14 @@ async fn install_zip_with_limits(
     };
 
     ArchiveZipInstaller::with_limits(limits)
-        .install(&InstallCtx {
+        .install(&InstallCtx::new(
             software,
             artifact,
-            fetched: &fetched,
+            &fetched,
             install_root,
-            staging_root: &install_root.join(".larder-staging"),
-            scope: Scope::Private,
-        })
+            &install_root.join(".larder-staging"),
+            Scope::Private,
+        ))
         .await
 }
 
@@ -91,11 +91,9 @@ async fn rejects_entries_that_expand_past_the_compression_ratio_limit() {
         .expect("write zeros");
     writer.finish().expect("finish zip");
 
-    let limits = ArchiveLimits {
-        max_compression_ratio: 10,
-        compression_ratio_min_size: 0,
-        ..ArchiveLimits::default()
-    };
+    let limits = ArchiveLimits::default()
+        .with_compression_ratio(10)
+        .with_compression_ratio_min_size(0);
 
     let error = install_zip_with_limits(&install_root, &zip_path, limits)
         .await
@@ -178,10 +176,7 @@ async fn rejects_too_many_entries() {
 
     write_zip(&zip_path, &[("a.txt", b"a"), ("b.txt", b"b")]);
 
-    let limits = ArchiveLimits {
-        max_entries: 1,
-        ..ArchiveLimits::default()
-    };
+    let limits = ArchiveLimits::default().with_max_entries(1);
 
     let error = install_zip_with_limits(&install_root, &zip_path, limits)
         .await
@@ -202,10 +197,7 @@ async fn rejects_oversized_file() {
 
     write_zip(&zip_path, &[("large.bin", b"0123456789")]);
 
-    let limits = ArchiveLimits {
-        max_file_size: 9,
-        ..ArchiveLimits::default()
-    };
+    let limits = ArchiveLimits::default().with_max_file_size(9);
 
     let error = install_zip_with_limits(&install_root, &zip_path, limits)
         .await
@@ -229,10 +221,7 @@ async fn rejects_excessive_total_size() {
         &[("one.bin", b"123456789"), ("two.bin", b"123456789")],
     );
 
-    let limits = ArchiveLimits {
-        max_total_size: 17,
-        ..ArchiveLimits::default()
-    };
+    let limits = ArchiveLimits::default().with_max_total_size(17);
 
     let error = install_zip_with_limits(&install_root, &zip_path, limits)
         .await
