@@ -45,6 +45,9 @@ pub enum Error {
     #[error("internal error: {0}")]
     Internal(String),
 
+    #[error("source error: {0}")]
+    Source(String),
+
     #[error("fetch error: {0}")]
     Fetch(String),
 
@@ -148,6 +151,57 @@ pub enum Error {
         quarantined_to: String,
         message: String,
     },
+}
+
+impl Error {
+    /// A stable, machine-readable identifier for this error kind.
+    ///
+    /// Codes never change for a released variant, so hosts can use them for
+    /// localization and metrics without parsing [`Display`](std::fmt::Display).
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::Manifest(_) => "manifest",
+            Self::UnsupportedSchema { .. } => "unsupported_schema",
+            Self::Plan(_) => "plan",
+            Self::DependencyCycle { .. } => "dependency_cycle",
+            Self::MissingPrivateRoot => "missing_private_root",
+            Self::MissingRootPolicy { .. } => "missing_root_policy",
+            Self::Locked { .. } => "locked",
+            Self::UnsafeInstallPath { .. } => "unsafe_install_path",
+            Self::InvalidSha256 { .. } => "invalid_sha256",
+            Self::Signature { .. } => "signature",
+            Self::ManifestEncoding => "manifest_encoding",
+            Self::Internal(_) => "internal",
+            Self::Source(_) => "source",
+            Self::Fetch(_) => "fetch",
+            Self::Io(_) => "io",
+            Self::Configuration(_) => "configuration",
+            Self::VerifyMismatch { .. } => "verify_mismatch",
+            Self::SizeMismatch { .. } => "size_mismatch",
+            Self::UnsupportedInstaller { .. } => "unsupported_installer",
+            Self::Unsupported(_) => "unsupported",
+            Self::Installer(_) => "installer",
+            Self::RebootRequired => "reboot_required",
+            Self::UserCancelled => "user_cancelled",
+            Self::Process(_) => "process",
+            Self::ProcessTimeout { .. } => "process_timeout",
+            Self::Elevation(_) => "elevation",
+            Self::EnvironmentConflict { .. } => "environment_conflict",
+            Self::RiskDenied { .. } => "risk_denied",
+            Self::ApprovalDenied { .. } => "approval_denied",
+            Self::AlreadyInstalled { .. } => "already_installed",
+            Self::DowngradeDenied { .. } => "downgrade_denied",
+            Self::MissingApprovalBroker => "missing_approval_broker",
+            Self::Cancelled => "cancelled",
+            Self::Archive(_) => "archive",
+            Self::Receipt(_) => "receipt",
+            Self::UnsafeReceiptPath { .. } => "unsafe_receipt_path",
+            Self::MissingReceiptStore => "missing_receipt_store",
+            Self::Conflict(_) => "conflict",
+            Self::RecoveryRequired { .. } => "recovery_required",
+            Self::ReceiptCorrupt { .. } => "receipt_corrupt",
+        }
+    }
 }
 
 /// Result alias used throughout the crate.

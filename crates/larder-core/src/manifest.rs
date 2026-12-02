@@ -11,7 +11,8 @@ use crate::{Error, Result};
 pub const SUPPORTED_SCHEMA_VERSION: u32 = 1;
 
 /// A versioned, signed catalog of software that can be installed.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Manifest {
     pub schema_version: u32,
     #[serde(default)]
@@ -52,7 +53,7 @@ fn verify_signature(input: &[u8], signature: &str, trusted_keys: &[&str]) -> Res
 }
 
 /// A top-level installable unit.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Software {
     pub id: String,
@@ -69,7 +70,7 @@ pub struct Software {
 }
 
 /// One downloadable, verifiable, installable unit of a [`Software`].
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Artifact {
     pub id: String,
@@ -104,7 +105,7 @@ impl Artifact {
 }
 
 /// Where an artifact comes from.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SourceSpec {
     #[serde(default)]
@@ -114,7 +115,7 @@ pub struct SourceSpec {
 }
 
 /// Integrity data that must be checked before installation.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct VerifySpec {
     pub sha256: String,
@@ -125,7 +126,7 @@ pub struct VerifySpec {
 }
 
 /// Process-scoped environment additions declared by an artifact.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EnvironmentSpec {
     #[serde(default)]
@@ -135,7 +136,7 @@ pub struct EnvironmentSpec {
 }
 
 /// A command exposed as a shim by an artifact.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ExposeSpec {
     pub command: String,
@@ -160,7 +161,7 @@ pub enum OnUninstall {
 }
 
 /// The installer used for an artifact, tagged by `kind`.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind")]
 pub enum InstallerSpec {
     #[serde(rename = "archive.zip")]
@@ -210,7 +211,7 @@ impl InstallerSpec {
 }
 
 /// Options for the built-in zip archive installer.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ArchiveZipSpec {
     #[serde(default)]
@@ -220,7 +221,7 @@ pub struct ArchiveZipSpec {
 }
 
 /// Options for the built-in Windows MSI installer.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WindowsMsiSpec {
     pub product_code: String,
@@ -229,7 +230,7 @@ pub struct WindowsMsiSpec {
 }
 
 /// Options for a host-provided custom installer.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CustomSpec {
     /// Name the host installer uses to dispatch this artifact.
@@ -239,7 +240,7 @@ pub struct CustomSpec {
 }
 
 /// Options for the built-in RPM package installer.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LinuxRpmSpec {
     /// RPM package name used to remove a Machine-scope install with `rpm -e`.
@@ -248,7 +249,7 @@ pub struct LinuxRpmSpec {
 }
 
 /// Options for the built-in portable file installer.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WindowsPortableSpec {
     /// Destination file name inside the install root.
@@ -258,7 +259,7 @@ pub struct WindowsPortableSpec {
 }
 
 /// Options for the built-in Debian package installer.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LinuxDebSpec {
     #[serde(default)]
@@ -269,7 +270,7 @@ pub struct LinuxDebSpec {
 }
 
 /// Options for the built-in AppImage installer.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AppImageSpec {
     #[serde(default)]
@@ -277,7 +278,7 @@ pub struct AppImageSpec {
 }
 
 /// Silent-install argument template for a vendor EXE installer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ExeTemplate {
     #[default]
@@ -286,7 +287,7 @@ pub enum ExeTemplate {
 }
 
 /// Options for the built-in Windows EXE installer.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WindowsExeSpec {
     #[serde(default)]
@@ -296,7 +297,7 @@ pub struct WindowsExeSpec {
 }
 
 /// Options for the built-in macOS PKG installer.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MacosPkgSpec {
     #[serde(default)]
@@ -306,7 +307,7 @@ pub struct MacosPkgSpec {
 }
 
 /// Options for the built-in gzip-compressed tar archive installer.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ArchiveTarGzSpec {
     #[serde(default)]
@@ -316,7 +317,7 @@ pub struct ArchiveTarGzSpec {
 }
 
 /// Options for the built-in xz-compressed tar archive installer.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ArchiveTarXzSpec {
     #[serde(default)]
@@ -326,7 +327,7 @@ pub struct ArchiveTarXzSpec {
 }
 
 /// Options for the built-in macOS DMG installer.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MacosDmgSpec {
     #[serde(default)]
