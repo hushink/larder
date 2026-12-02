@@ -69,7 +69,8 @@ InPlace）、调度/协作锁/取消/journal 恢复、Restart Manager 占用进�
 `InstallPlan::with_scope`、同步门面的 `install_many` 与三种恢复 API、Scheduler 锁表清理、
 `install_many` 基于 `JoinSet`（调用方 drop 即中止）、归档解压 `spawn_blocking`、
 `LocalFetcher`（`file://`，需 `allow_insecure_transport`）、`ShaulFetcher` 可配置并行连接数、
-`Session::start` 的 `JobId` / `JobHandle` 与 per-job 取消（会话级取消仍传播到所有作业）。
+`Session::start` 的 `JobId` / `JobHandle` 与 per-job 取消（会话级取消仍传播到所有作业）、
+`install_many_with_elevation`（批量安装中逐项挂起提权）。
 
 目标过滤：`Manifest::plan_for(id, &[Target])` 按 `artifact.targets` 过滤并校验依赖闭包
 （空 targets 保留；依赖被过滤则拒绝）。Manifest 可用 `Manifest::builder()` /

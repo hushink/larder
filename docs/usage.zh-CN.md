@@ -486,7 +486,8 @@ impl Installer for MyInstaller {
 ## 15. 同步 facade
 
 `BlockingSession` 持有 current-thread tokio runtime，与异步 API 保持对称：`install`、
-`install_many`、`install_with_elevation`、`resume_after_elevation`、`upgrade`、`upgrade_with`、
+`install_many`、`install_many_with_elevation`、`install_with_elevation`、`resume_after_elevation`、
+`upgrade`、`upgrade_with`、
 `persist_environment`、`uninstall`、`uninstall_with_elevation`、
 `resume_uninstall_after_elevation`、`resume_recovery`、`rollback_recovery`、`abandon_recovery`。
 不要在同一个线程的另一个 tokio runtime 内调用它。

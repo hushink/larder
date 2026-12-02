@@ -520,7 +520,8 @@ impl Installer for MyInstaller {
 ## 15. Blocking facade
 
 `BlockingSession` owns a current-thread tokio runtime and mirrors the async API: `install`,
-`install_many`, `install_with_elevation`, `resume_after_elevation`, `upgrade`, `upgrade_with`,
+`install_many`, `install_many_with_elevation`, `install_with_elevation`, `resume_after_elevation`,
+`upgrade`, `upgrade_with`,
 `persist_environment`, `uninstall`, `uninstall_with_elevation`,
 `resume_uninstall_after_elevation`, `resume_recovery`, `rollback_recovery`, and
 `abandon_recovery`. Do not call it from inside another tokio runtime on the same thread.
