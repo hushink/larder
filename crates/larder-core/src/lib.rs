@@ -12,6 +12,7 @@ mod environment;
 mod error;
 mod folders;
 mod hash;
+mod local_fetcher;
 mod manifest;
 mod model;
 mod plan;
@@ -42,6 +43,7 @@ pub use engine::{
 pub use environment::{EnvironmentPlan, EnvironmentStore};
 pub use error::{Error, Result};
 pub use folders::KnownFolders;
+pub use local_fetcher::LocalFetcher;
 pub use manifest::{
     AppImageSpec, ArchiveTarGzSpec, ArchiveTarXzSpec, ArchiveZipSpec, Artifact, CustomSpec,
     EnvironmentSpec, ExeTemplate, ExposeSpec, InstallerSpec, LinuxDebSpec, LinuxRpmSpec,
