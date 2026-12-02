@@ -549,6 +549,56 @@ pub struct UpgradeOutcome {
     pub previous: Option<PreviousVersion>,
 }
 
+/// The result of an upgrade that may suspend for elevation.
+#[allow(clippy::large_enum_variant)]
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum UpgradeElevationOutcome {
+    Done(UpgradeOutcome),
+    AwaitingElevation(Box<UpgradeInstallHandoff>),
+}
+
+/// A suspended upgrade waiting for its envelope to be executed by an elevated process.
+///
+/// Only the previous receipt id and version are carried, not the whole receipt:
+/// the caller may have changed the previous version while elevation was pending,
+/// so [Session::resume_upgrade_after_elevation] reloads it and re-checks that it
+/// is still the active version before retiring it.
+#[non_exhaustive]
+#[derive(Debug)]
+pub struct UpgradeInstallHandoff {
+    install: ElevationHandoff,
+    previous_receipt_id: Option<String>,
+    previous_version: Option<String>,
+    strategy: UpgradeStrategy,
+    processes_using: Vec<ProcessUsage>,
+}
+
+impl UpgradeInstallHandoff {
+    /// The envelope the caller must execute inside an elevated process.
+    pub fn envelope(&self) -> &ElevationEnvelope {
+        self.install.envelope()
+    }
+
+    /// The install id of the new version.
+    pub fn install_id(&self) -> &str {
+        self.install.install_id()
+    }
+
+    /// The receipt id of the version that was active before the upgrade.
+    pub fn previous_receipt_id(&self) -> Option<&str> {
+        self.previous_receipt_id.as_deref()
+    }
+}
+
+/// Everything one upgrade needs while it holds the job locks.
+struct PreparedUpgrade {
+    _guard: JobGuard,
+    previous: Option<Receipt>,
+    install_root_override: Option<PathBuf>,
+    processes_using: Vec<ProcessUsage>,
+}
+
 /// How an upgrade replaces the previously active version.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1080,21 +1130,206 @@ impl Session {
     /// version depends on `strategy`; a failure there is reported through
     /// [`UpgradeOutcome::previous`] instead of failing the upgrade.
     /// Downgrades are rejected unless [`SessionBuilder::allow_downgrade`] is set.
+    ///
+    /// Plans that require elevation are refused; use
+    /// [`Session::upgrade_with_elevation`] for those.
     pub async fn upgrade_with(
         &self,
         plan: InstallPlan,
         strategy: UpgradeStrategy,
     ) -> Result<UpgradeOutcome> {
+        let prepared = self.prepare_upgrade(&plan, strategy).await?;
+        let PreparedUpgrade {
+            _guard,
+            previous,
+            install_root_override,
+            processes_using,
+        } = prepared;
+
+        let outcome = match self
+            .run_job(
+                plan,
+                true,
+                JobKind::Upgrade,
+                install_root_override.as_deref(),
+                None,
+                None,
+                self.cancel.clone(),
+            )
+            .await?
+        {
+            InstallOutcome::Done(outcome) => outcome,
+            InstallOutcome::AwaitingElevation(_) => {
+                return Err(Error::Internal(
+                    "upgrade refused elevation but received a handoff".to_owned(),
+                ));
+            }
+        };
+
+        let previous = match previous {
+            None => None,
+            Some(receipt) => Some(
+                self.retire_previous(
+                    receipt,
+                    strategy,
+                    processes_using,
+                    outcome.receipt_id.as_deref(),
+                )
+                .await,
+            ),
+        };
+
+        Ok(UpgradeOutcome { outcome, previous })
+    }
+
+    /// Upgrades one software, suspending instead of failing when elevation is required.
+    ///
+    /// Execute the returned envelope in an elevated process, then call
+    /// [`Session::resume_upgrade_after_elevation`].
+    pub async fn upgrade_with_elevation(
+        &self,
+        plan: InstallPlan,
+        strategy: UpgradeStrategy,
+    ) -> Result<UpgradeElevationOutcome> {
+        let prepared = self.prepare_upgrade(&plan, strategy).await?;
+        let PreparedUpgrade {
+            _guard,
+            previous,
+            install_root_override,
+            processes_using,
+        } = prepared;
+        let previous_receipt_id = previous.as_ref().map(|receipt| receipt.install_id.clone());
+        let previous_version = previous
+            .as_ref()
+            .map(|receipt| receipt.software_version.clone());
+
+        let result = self
+            .run_job(
+                plan,
+                false,
+                JobKind::Upgrade,
+                install_root_override.as_deref(),
+                None,
+                None,
+                self.cancel.clone(),
+            )
+            .await?;
+
+        match result {
+            InstallOutcome::Done(outcome) => {
+                let previous = match previous {
+                    None => None,
+                    Some(receipt) => Some(
+                        self.retire_previous(
+                            receipt,
+                            strategy,
+                            processes_using,
+                            outcome.receipt_id.as_deref(),
+                        )
+                        .await,
+                    ),
+                };
+                Ok(UpgradeElevationOutcome::Done(UpgradeOutcome {
+                    outcome,
+                    previous,
+                }))
+            }
+            InstallOutcome::AwaitingElevation(handoff) => Ok(
+                UpgradeElevationOutcome::AwaitingElevation(Box::new(UpgradeInstallHandoff {
+                    install: *handoff,
+                    previous_receipt_id,
+                    previous_version,
+                    strategy,
+                    processes_using,
+                })),
+            ),
+        }
+    }
+
+    /// Continues a suspended upgrade after the caller executed its envelope.
+    ///
+    /// The previous receipt is reloaded and must still be active. If another job
+    /// retired or replaced it while elevation was pending, it is left alone and
+    /// reported through [`PreviousVersion::error`].
+    pub async fn resume_upgrade_after_elevation(
+        &self,
+        handoff: UpgradeInstallHandoff,
+        result: ElevationResult,
+    ) -> Result<UpgradeElevationOutcome> {
+        let UpgradeInstallHandoff {
+            install,
+            previous_receipt_id,
+            previous_version,
+            strategy,
+            processes_using,
+        } = handoff;
+
+        let software_id = install.plan.software().id.clone();
+        let base_root = install.base_root.clone();
+        let _guard = self
+            .begin_job(Some(&software_id), Some(&base_root), true)
+            .await?;
+
+        let outcome = self.finish_elevated_install(install, result).await?;
+
+        let previous = match previous_receipt_id {
+            None => None,
+            Some(receipt_id) => {
+                let store = self
+                    .receipt_store
+                    .as_ref()
+                    .ok_or(Error::MissingReceiptStore)?;
+                let active = store.active_for_root(&base_root).await?;
+                if active
+                    .iter()
+                    .any(|receipt| receipt.install_id == receipt_id)
+                {
+                    let receipt = store.load(&receipt_id).await?;
+                    Some(
+                        self.retire_previous(
+                            receipt,
+                            strategy,
+                            processes_using,
+                            outcome.receipt_id.as_deref(),
+                        )
+                        .await,
+                    )
+                } else {
+                    Some(PreviousVersion {
+                        receipt_id,
+                        version: previous_version.unwrap_or_default(),
+                        removed: false,
+                        error: Some(Error::Receipt(
+                            "previous version is no longer active".to_owned(),
+                        )),
+                        processes_using,
+                    })
+                }
+            }
+        };
+
+        Ok(UpgradeElevationOutcome::Done(UpgradeOutcome {
+            outcome,
+            previous,
+        }))
+    }
+
+    /// Acquires the upgrade locks and validates the previous version.
+    async fn prepare_upgrade(
+        &self,
+        plan: &InstallPlan,
+        strategy: UpgradeStrategy,
+    ) -> Result<PreparedUpgrade> {
         plan.validate()?;
         let software_id = plan.software().id.clone();
         let requested = plan.software().version.clone();
 
-        let root_key = self.root_lock_key(&plan);
-        let _guard = self
+        let root_key = self.root_lock_key(plan);
+        let guard = self
             .begin_job(Some(software_id.as_str()), root_key.as_deref(), true)
             .await?;
 
-        let base_root = self.resolve_base_root(&plan)?;
+        let base_root = self.resolve_base_root(plan)?;
         let previous = self.active_receipt(&software_id, &base_root).await?;
 
         if let Some(previous) = &previous {
@@ -1133,76 +1368,62 @@ impl Session {
             }
         }
 
-        let outcome = match self
-            .run_job(
-                plan,
-                true,
-                JobKind::Upgrade,
-                install_root_override.as_deref(),
-                None,
-                None,
-                self.cancel.clone(),
-            )
-            .await?
-        {
-            InstallOutcome::Done(outcome) => outcome,
-            InstallOutcome::AwaitingElevation(_) => {
-                return Err(Error::Internal(
-                    "upgrade refused elevation but received a handoff".to_owned(),
-                ));
-            }
-        };
+        Ok(PreparedUpgrade {
+            _guard: guard,
+            previous,
+            install_root_override,
+            processes_using,
+        })
+    }
 
-        let previous = match previous {
-            None => None,
-            Some(receipt) => {
-                let receipt_id = receipt.install_id.clone();
-                let version = receipt.software_version.clone();
-                let (removed, error, processes_using) = match strategy {
-                    UpgradeStrategy::SideBySide => match self.uninstall_receipt(receipt).await {
-                        Ok(outcome) => (true, None, outcome.processes_using),
-                        Err(error) => (false, Some(error), Vec::new()),
-                    },
-                    UpgradeStrategy::VendorManaged => {
-                        let result = match self.receipt_store.as_ref() {
-                            Some(store) => store.mark_removed(&receipt.install_id).await,
-                            None => Err(Error::MissingReceiptStore),
-                        };
-                        match result {
-                            Ok(()) => (true, None, Vec::new()),
-                            Err(error) => (false, Some(error), Vec::new()),
-                        }
-                    }
-                    UpgradeStrategy::InPlace => {
-                        let result = match self.receipt_store.as_ref() {
-                            Some(store) => store.mark_removed(&receipt.install_id).await,
-                            None => Err(Error::MissingReceiptStore),
-                        };
-                        if let Err(error) = result {
-                            (false, Some(error), processes_using)
-                        } else {
-                            match self
-                                .cleanup_in_place(&receipt, outcome.receipt_id.as_deref())
-                                .await
-                            {
-                                Ok(()) => (true, None, processes_using),
-                                Err(error) => (true, Some(error), processes_using),
-                            }
-                        }
-                    }
+    /// Retires the previously active version according to `strategy`.
+    async fn retire_previous(
+        &self,
+        receipt: Receipt,
+        strategy: UpgradeStrategy,
+        processes_using: Vec<ProcessUsage>,
+        new_receipt_id: Option<&str>,
+    ) -> PreviousVersion {
+        let receipt_id = receipt.install_id.clone();
+        let version = receipt.software_version.clone();
+        let (removed, error, processes_using) = match strategy {
+            UpgradeStrategy::SideBySide => match self.uninstall_receipt(receipt).await {
+                Ok(outcome) => (true, None, outcome.processes_using),
+                Err(error) => (false, Some(error), Vec::new()),
+            },
+            UpgradeStrategy::VendorManaged => {
+                let result = match self.receipt_store.as_ref() {
+                    Some(store) => store.mark_removed(&receipt.install_id).await,
+                    None => Err(Error::MissingReceiptStore),
                 };
-
-                Some(PreviousVersion {
-                    receipt_id,
-                    version,
-                    removed,
-                    error,
-                    processes_using,
-                })
+                match result {
+                    Ok(()) => (true, None, Vec::new()),
+                    Err(error) => (false, Some(error), Vec::new()),
+                }
+            }
+            UpgradeStrategy::InPlace => {
+                let result = match self.receipt_store.as_ref() {
+                    Some(store) => store.mark_removed(&receipt.install_id).await,
+                    None => Err(Error::MissingReceiptStore),
+                };
+                if let Err(error) = result {
+                    (false, Some(error), processes_using)
+                } else {
+                    match self.cleanup_in_place(&receipt, new_receipt_id).await {
+                        Ok(()) => (true, None, processes_using),
+                        Err(error) => (true, Some(error), processes_using),
+                    }
+                }
             }
         };
 
-        Ok(UpgradeOutcome { outcome, previous })
+        PreviousVersion {
+            receipt_id,
+            version,
+            removed,
+            error,
+            processes_using,
+        }
     }
 
     /// Runs one install plan, suspending instead of failing when elevation is required.
@@ -2283,6 +2504,23 @@ impl Session {
         handoff: ElevationHandoff,
         result: ElevationResult,
     ) -> Result<Outcome> {
+        let base_root = handoff.base_root.clone();
+        let _guard = self
+            .begin_job(
+                Some(handoff.plan.software().id.as_str()),
+                Some(&base_root),
+                true,
+            )
+            .await?;
+        self.finish_elevated_install(handoff, result).await
+    }
+
+    /// Finishes a suspended install without acquiring job locks; the caller holds them.
+    async fn finish_elevated_install(
+        &self,
+        handoff: ElevationHandoff,
+        result: ElevationResult,
+    ) -> Result<Outcome> {
         let expected = handoff.envelope.plan.actions.len();
         if result.executed_actions != expected {
             return Err(Error::Elevation(format!(
@@ -2292,14 +2530,6 @@ impl Session {
         }
 
         let base_root = handoff.base_root.clone();
-        let _guard = self
-            .begin_job(
-                Some(handoff.plan.software().id.as_str()),
-                Some(&base_root),
-                true,
-            )
-            .await?;
-
         let installers = self.resolve_installers(&handoff.staged)?;
         let journal = match &self.receipt_store {
             Some(store) => store.load_journal(&handoff.install_id).await?,

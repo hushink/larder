@@ -34,8 +34,9 @@ Read this in [简体中文](README.zh-CN.md).
   macOS PKG / DMG, Linux deb / rpm, plus host-defined `custom` installers.
 - **Verification before execution** — SHA-256 is mandatory, optional size and minisign checks run
   first, and macOS packages can be checked with `pkgutil` / `codesign`.
-- **Safe upgrades** — one active version per root, downgrade rejection, and `SideBySide`,
-  `VendorManaged`, and `InPlace` strategies.
+- **Safe upgrades** — one active version per root, downgrade rejection, `SideBySide`,
+  `VendorManaged`, and `InPlace` strategies, plus elevated upgrades that suspend and resume
+  around the host's elevation flow.
 - **Crash recovery** — journal v2 records finished artifacts; resume, roll back, or abandon a
   crashed job without guessing.
 - **Durable state** — receipts with a per-root index and optional HMAC, plus cross-process
@@ -250,6 +251,9 @@ let outcome = session
 - Downgrades are rejected unless `SessionBuilder::allow_downgrade(true)`.
 - If retiring the old version fails, the new version stays installed and the error is reported in
   `UpgradeOutcome::previous`.
+- When the install needs privileges, `upgrade_with_elevation` suspends with an
+  `UpgradeInstallHandoff`; execute the envelope and call `resume_upgrade_after_elevation`. The
+  resume reloads the receipt store and retires the previous version only if it is still active.
 
 A crashed or cancelled job leaves a journal, and the next install fails with
 `Error::RecoveryRequired`. The caller chooses:

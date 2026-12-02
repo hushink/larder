@@ -362,6 +362,26 @@ let outcome = session.upgrade_with(plan, UpgradeStrategy::VendorManaged).await?;
 - More than one active version in the same root → `Error::Unsupported`; resolve manually first.
 - A failed retirement is reported in `PreviousVersion { removed: false, error: Some(..) }`; the new
   version stays installed. `PreviousVersion::processes_using` reports processes that held old files.
+- Elevated upgrades: `upgrade_with_elevation(plan, strategy)` returns
+  `UpgradeElevationOutcome::AwaitingElevation(UpgradeInstallHandoff)` when the install needs
+  privileges. Execute the envelope with `Engine::execute_elevation`, then call
+  `resume_upgrade_after_elevation(handoff, result)`. The handoff stores only the previous receipt
+  id and version, never the full receipt; the resume re-reads the receipt store and retires the
+  previous version only if it is still active. If it is not, the upgrade still completes and
+  `PreviousVersion { removed: false, error: Some(..) }` tells the caller why. A cancelled job
+  resumes with `Error::Cancelled`.
+
+```rust
+match session.upgrade_with_elevation(plan, UpgradeStrategy::SideBySide).await? {
+    UpgradeElevationOutcome::Done(done) => { /* previous version retired */ }
+    UpgradeElevationOutcome::AwaitingElevation(handoff) => {
+        let envelope = handoff.envelope().clone();
+        // Host re-launches itself elevated and runs execute_elevation(&envelope, executor).
+        let result = /* ElevationResult from the elevated process */;
+        let done = session.resume_upgrade_after_elevation(*handoff, result).await?;
+    }
+}
+```
 
 ## 9. Uninstalling
 
@@ -535,7 +555,7 @@ impl Installer for MyInstaller {
 
 `BlockingSession` owns a current-thread tokio runtime and mirrors the async API: `install`,
 `install_many`, `install_many_with_elevation`, `install_with_elevation`, `resume_after_elevation`,
-`upgrade`, `upgrade_with`,
+`upgrade`, `upgrade_with`, `upgrade_with_elevation`, `resume_upgrade_after_elevation`,
 `persist_environment`, `uninstall`, `uninstall_with_elevation`,
 `resume_uninstall_after_elevation`, `resume_recovery`, `rollback_recovery`, and
 `abandon_recovery`. Do not call it from inside another tokio runtime on the same thread.

@@ -32,7 +32,7 @@ Read this in [English](README.md).
 - **先校验、后执行** —— SHA-256 必填，可选的 size 与 minisign 校验先行；macOS pkg 可用
   `pkgutil` / `codesign` 校验。
 - **安全升级** —— 每 root 单一活动版本、拒绝降级，支持 `SideBySide`、`VendorManaged` 与
-  `InPlace`。
+  `InPlace`，以及围绕宿主提权流程挂起/恢复的提权升级。
 - **崩溃恢复** —— journal v2 记录已完成的 artifact；可 resume、rollback 或 abandon 崩溃的
   Job，无需猜测。
 - **持久状态** —— 回执、每 root 索引与可选 HMAC，以及跨进程 advisory root 锁。
@@ -239,6 +239,8 @@ let outcome = session
 - 每个 root 仅一个活动版本；`install` 拒绝创建第二个活动版本。
 - 默认拒绝降级，除非 `SessionBuilder::allow_downgrade(true)`。
 - 旧版本退役失败时，新版本保持已安装，错误通过 `UpgradeOutcome::previous` 报告。
+- 安装需要特权时，`upgrade_with_elevation` 挂起并返回 `UpgradeInstallHandoff`；执行 envelope 后
+  调用 `resume_upgrade_after_elevation`。恢复时重新读取回执库，仅当旧版本仍然活动才退役。
 
 崩溃或被取消的 Job 会留下 journal，下一次安装以 `Error::RecoveryRequired` 失败。调用方选择：
 

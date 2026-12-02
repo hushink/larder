@@ -41,6 +41,26 @@ impl BlockingSession {
             .block_on(self.session.upgrade_with(plan, strategy))
     }
 
+    /// Upgrades one software, suspending when elevation is required.
+    pub fn upgrade_with_elevation(
+        &self,
+        plan: InstallPlan,
+        strategy: UpgradeStrategy,
+    ) -> Result<UpgradeElevationOutcome> {
+        self.runtime
+            .block_on(self.session.upgrade_with_elevation(plan, strategy))
+    }
+
+    /// Resumes a suspended upgrade after its envelope was executed.
+    pub fn resume_upgrade_after_elevation(
+        &self,
+        handoff: UpgradeInstallHandoff,
+        result: ElevationResult,
+    ) -> Result<UpgradeElevationOutcome> {
+        self.runtime
+            .block_on(self.session.resume_upgrade_after_elevation(handoff, result))
+    }
+
     /// Runs several install plans concurrently, preserving input order.
     pub fn install_many(&self, plans: Vec<InstallPlan>) -> Vec<Result<Outcome>> {
         self.runtime.block_on(self.session.install_many(plans))
