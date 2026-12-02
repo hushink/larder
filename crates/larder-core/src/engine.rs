@@ -92,6 +92,10 @@ pub struct Event {
     /// The install job this event belongs to, once one has been allocated.
     pub install_id: Option<String>,
     pub artifact_id: Option<String>,
+    /// A stable, locale-independent message code for warnings and status
+    /// updates. Hosts should localize from this code and use `message` only as
+    /// an English fallback.
+    pub code: Option<&'static str>,
     /// A human-readable message for warnings and status updates.
     pub message: Option<String>,
     pub progress: Option<Progress>,
@@ -116,6 +120,12 @@ pub struct ApprovalRequest {
     /// The install this request belongs to, when known.
     pub install_id: Option<String>,
     pub software_id: String,
+    /// A stable, locale-independent code for this approval
+    /// (`install`, `uninstall`, `persist_environment`, `rollback_recovery`,
+    /// `user_data_delete`). Hosts localize from this code; `summary` is the
+    /// English fallback.
+    pub summary_code: &'static str,
+    /// A human-readable English summary.
     pub summary: String,
     pub risks: Vec<RiskItem>,
 }
@@ -1540,7 +1550,7 @@ impl Session {
                 artifact.id,
                 artifact.requires_system.join(", ")
             );
-            events.emit_warning(Some(&artifact.id), &message);
+            events.emit_warning(Some(&artifact.id), &message, Some("requires_system"));
             summary.push('\n');
             summary.push_str(&message);
             warnings.push(message);
@@ -1735,7 +1745,7 @@ impl Session {
             .verify_staged(software, &staged, &installers, install_root, plan.scope())
             .await?;
         for message in &verify_warnings {
-            events.emit_warning(None, message);
+            events.emit_warning(None, message, Some("signature_warning"));
         }
         warnings.extend(verify_warnings);
 
@@ -1778,6 +1788,7 @@ impl Session {
                 id: new_request_id(),
                 install_id: Some(install_id.clone()),
                 software_id: software.id.clone(),
+                summary_code: "install",
                 summary: summary.clone(),
                 risks: approval_risks,
             };
@@ -2258,6 +2269,7 @@ impl Session {
                     id: new_request_id(),
                     install_id: Some(receipt.install_id.clone()),
                     software_id: receipt.software_id.clone(),
+                    summary_code: "persist_environment",
                     summary: format!(
                         "Persist environment for {} {}",
                         receipt.software_id, receipt.software_version
@@ -2988,6 +3000,7 @@ impl Session {
                     id: new_request_id(),
                     install_id: Some(install_id.to_owned()),
                     software_id: journal.software_id.clone(),
+                    summary_code: "rollback_recovery",
                     summary: format!("Roll back crashed install `{install_id}`"),
                     risks: vec![RiskItem {
                         kind: RiskKind::DestructiveDelete,
@@ -3201,6 +3214,7 @@ impl Session {
             id: new_request_id(),
             install_id: Some(install_id.to_owned()),
             software_id: software_id.to_owned(),
+            summary_code: "user_data_delete",
             summary,
             risks: vec![RiskItem {
                 kind: RiskKind::DestructiveDelete,
@@ -3241,6 +3255,7 @@ impl Session {
             id: new_request_id(),
             install_id: Some(receipt.install_id.clone()),
             software_id: receipt.software_id.clone(),
+            summary_code: "uninstall",
             summary: format!(
                 "Uninstall {} {} with elevated permissions",
                 receipt.software_id, receipt.software_version

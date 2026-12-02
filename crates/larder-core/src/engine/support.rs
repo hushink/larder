@@ -395,7 +395,7 @@ pub(super) fn skip_optional(
     }
 
     let message = format!("optional artifact `{}` skipped: {error}", artifact.id);
-    events.emit_warning(Some(&artifact.id), &message);
+    events.emit_warning(Some(&artifact.id), &message, Some("optional_skipped"));
     warnings.push(message);
     Ok(())
 }

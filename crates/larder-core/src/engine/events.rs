@@ -23,6 +23,25 @@ impl EventEmitter<'_> {
             artifact_id,
             None,
             None,
+            None,
+            timestamp,
+        );
+    }
+
+    pub(super) fn emit_warning(
+        &mut self,
+        artifact_id: Option<&str>,
+        message: &str,
+        code: Option<&'static str>,
+    ) {
+        let timestamp = self.clock.now();
+        self.emit_with_at(
+            Phase::Warning,
+            EventSeverity::Warning,
+            artifact_id,
+            code,
+            Some(message.to_owned()),
+            None,
             timestamp,
         );
     }
@@ -38,28 +57,19 @@ impl EventEmitter<'_> {
             EventSeverity::Info,
             artifact_id,
             None,
+            None,
             Some(progress),
             timestamp,
         );
     }
 
-    pub(super) fn emit_warning(&mut self, artifact_id: Option<&str>, message: &str) {
-        let timestamp = self.clock.now();
-        self.emit_with_at(
-            Phase::Warning,
-            EventSeverity::Warning,
-            artifact_id,
-            Some(message.to_owned()),
-            None,
-            timestamp,
-        );
-    }
-
+    #[allow(clippy::too_many_arguments)]
     fn emit_with_at(
         &mut self,
         phase: Phase,
         severity: EventSeverity,
         artifact_id: Option<&str>,
+        code: Option<&'static str>,
         message: Option<String>,
         progress: Option<Progress>,
         timestamp: SystemTime,
@@ -74,6 +84,7 @@ impl EventEmitter<'_> {
                 software_id: self.software_id.clone(),
                 install_id: self.install_id.clone(),
                 artifact_id: artifact_id.map(str::to_owned),
+                code,
                 message,
                 progress,
             });
