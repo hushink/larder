@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0](https://github.com/hushink/larder/compare/larder-shaul-v0.1.1...larder-shaul-v0.2.0) - 2026-12-02
+
+### Added
+
+- *(shaul)* make parallel connections configurable
+
+### Other
+
+- document LocalFetcher and configurable shaul connections
+
 ## [0.1.1](https://github.com/hushink/larder/compare/larder-shaul-v0.1.0...larder-shaul-v0.1.1) - 2026-11-30
 
 ### Other

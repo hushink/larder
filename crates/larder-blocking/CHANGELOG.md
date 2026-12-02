@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0](https://github.com/hushink/larder/compare/larder-blocking-v0.1.1...larder-blocking-v0.2.0) - 2026-12-02
+
+### Added
+
+- *(blocking)* expose the tracing feature
+- *(blocking)* mirror the batch elevation API
+- *(blocking)* mirror install_many and recovery APIs
+
+### Other
+
+- refresh NOTICE files for the tracing dependency
+
 ## [0.1.0](https://github.com/hushink/larder/releases/tag/larder-blocking-v0.1.0) - 2026-11-29
 
 ### Added

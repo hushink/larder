@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0](https://github.com/hushink/larder/compare/larder-v0.1.1...larder-v0.2.0) - 2026-12-02
+
+### Added
+
+- *(core)* add an optional tracing feature
+- *(core)* stage archive installs before moving them into place
+
+### Fixed
+
+- *(core)* clear the staging root during auto rollback
+
+### Other
+
+- refresh NOTICE files for the tracing dependency
+
 ## [0.1.0](https://github.com/hushink/larder/releases/tag/larder-v0.1.0) - 2026-11-29
 
 ### Added

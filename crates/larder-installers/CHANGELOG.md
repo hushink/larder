@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0](https://github.com/hushink/larder/compare/larder-installers-v0.1.1...larder-installers-v0.2.0) - 2026-12-02
+
+### Added
+
+- *(core)* stage archive installs before moving them into place
+- *(installers)* reject zip bombs and extract off the async runtime
+
 ## [0.1.0](https://github.com/hushink/larder/releases/tag/larder-installers-v0.1.0) - 2026-11-29
 
 ### Added

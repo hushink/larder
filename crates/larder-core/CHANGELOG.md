@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0](https://github.com/hushink/larder/compare/larder-core-v0.1.1...larder-core-v0.2.0) - 2026-12-02
+
+### Added
+
+- *(core)* add an optional tracing feature
+- *(core)* stage archive installs before moving them into place
+- *(core)* add opt-in auto rollback for failed installs
+- *(core)* add stable localization codes to events and approvals
+- *(core)* emit the documented install and uninstall phases
+- *(core)* add install_many_with_elevation
+- *(core)* add job handles with per-job cancellation
+- *(core)* add a LocalFetcher for file URLs
+- *(core)* harden job contracts and scheduler
+
+### Fixed
+
+- *(core)* clear the staging root during auto rollback
+
+### Other
+
+- expect the cleanup phase in the install sequence
+- refresh NOTICE files for the tracing dependency
+- *(core)* keep the TOML error type out of the public API
+- *(core)* split engine helpers into modules
+
 ## [0.1.0](https://github.com/hushink/larder/releases/tag/larder-core-v0.1.0) - 2026-11-29
 
 ### Added
