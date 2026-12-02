@@ -505,6 +505,9 @@ installer、receipt、conflict、unsupported、IO、cancelled、lock、recovery�
 每个变体都有稳定 `code()`（如 `"cancelled"`、`"verify_mismatch"`、`"approval_denied"`），
 用于本地化与指标；已发布变体的 code 不会改变。
 
+manifest 解析失败以 `Error::Manifest(ManifestError)` 呈现。TOML 错误保留在 `source()` 链中，
+因此升级 TOML crate 不构成公共 API 变更。
+
 来源默认必须使用 HTTPS。HTTP 与其他 scheme 会在任何 fetch 之前以 `Error::Source` 拒绝，
 除非宿主用 `SessionBuilder::allow_insecure_transport(true)` 显式开启。既无 url 也无 mirror 的
 artifact 会在 `plan.validate()` 中失败。

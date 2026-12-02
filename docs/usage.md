@@ -540,6 +540,9 @@ not panic.
 Every variant has a stable `code()` (for example `"cancelled"`, `"verify_mismatch"`,
 `"approval_denied"`) for localization and metrics; codes never change for a released variant.
 
+Manifest parse failures surface as `Error::Manifest(ManifestError)`. The TOML error stays behind
+`source()`, so upgrading the TOML crate is not a public API change.
+
 Sources must use HTTPS by default. Plain HTTP and other schemes are rejected with
 `Error::Source` before any fetch unless the host opts in with
 `SessionBuilder::allow_insecure_transport(true)`. Artifacts with neither a URL nor a mirror fail
