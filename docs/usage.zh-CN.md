@@ -447,6 +447,9 @@ impl Installer for MyInstaller {
   可选 `message` 与可选进度。
 - 失败的 Job 在返回错误前发出 `Phase::Failed`；取消发出 `Phase::Cancelled`，不会发
   `Phase::Failed`。
+- `Session::start(plan)` 返回 `JobHandle`，其 `id()` 即 install id。调用
+  `JobHandle::cancel()` 只停止该作业；会话级取消仍会停止所有作业。丢弃句柄不会取消作业。
+  `start` 必须在 tokio runtime 内调用。
 - codesign 等非致命问题以 `Phase::Warning` + `EventSeverity::Warning` + message 形式发出。
 - 现成适配器：`ChannelSink`（tokio mpsc）、`BlockingChannelSink`（std mpsc）、`CallbackSink`。
   UI 线程消费接收端；引擎从不等待 UI。

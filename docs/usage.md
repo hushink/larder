@@ -477,6 +477,9 @@ impl Installer for MyInstaller {
   artifact id, optional `message`, and optional progress.
 - A failed job emits `Phase::Failed` before the error is returned. Cancellation emits
   `Phase::Cancelled` and never `Phase::Failed`.
+- `Session::start(plan)` returns a `JobHandle` whose `id()` is the install id. Call
+  `JobHandle::cancel()` to stop only that job; a session-wide cancel still stops every job.
+  Dropping the handle does not cancel the job. `start` must run inside a tokio runtime.
 - Codesign and other non-fatal problems are emitted as `Phase::Warning` events with a message and
   `EventSeverity::Warning`.
 - Ready-made adapters: `ChannelSink` (tokio mpsc), `BlockingChannelSink` (std mpsc), and

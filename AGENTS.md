@@ -68,7 +68,8 @@ InPlace）、调度/协作锁/取消/journal 恢复、Restart Manager 占用进�
 顶层 manifest 未知字段拒绝、归档压缩比限制、子进程输出有界捕获、`Manifest` 可序列化回 TOML、
 `InstallPlan::with_scope`、同步门面的 `install_many` 与三种恢复 API、Scheduler 锁表清理、
 `install_many` 基于 `JoinSet`（调用方 drop 即中止）、归档解压 `spawn_blocking`、
-`LocalFetcher`（`file://`，需 `allow_insecure_transport`）、`ShaulFetcher` 可配置并行连接数。
+`LocalFetcher`（`file://`，需 `allow_insecure_transport`）、`ShaulFetcher` 可配置并行连接数、
+`Session::start` 的 `JobId` / `JobHandle` 与 per-job 取消（会话级取消仍传播到所有作业）。
 
 目标过滤：`Manifest::plan_for(id, &[Target])` 按 `artifact.targets` 过滤并校验依赖闭包
 （空 targets 保留；依赖被过滤则拒绝）。Manifest 可用 `Manifest::builder()` /
