@@ -37,9 +37,12 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --locked -p larder-core --no-default-features
       - run: cargo clippy --locked -p larder-core --all-targets --no-default-features -- -D warnings
+      - run: cargo test --locked -p larder-core --features tracing
+      - run: cargo clippy --locked -p larder-core --all-targets --features tracing -- -D warnings
       - run: cargo check --locked -p larder --no-default-features
       - run: cargo check --locked -p larder --no-default-features --features hmac
       - run: cargo check --locked -p larder --no-default-features --features shims
+      - run: cargo check --locked -p larder --no-default-features --features tracing
 
   msrv:
     name: msrv (1.95)
