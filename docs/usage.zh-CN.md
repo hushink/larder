@@ -163,6 +163,7 @@ verify = { sha256 = "…", minisign = "<detached signature text>" }
 | `work_dir(path)` | 安装 | staging 目录。 |
 | `installer(Arc<dyn Installer>)` | 安装 | 注册 kind；manifest 用到的 kind 都要注册。 |
 | `installer_factory(Arc<dyn InstallerFactory>)` | 可选 | 无匹配已注册安装器时兜底。 |
+| `auto_rollback(bool)` | 可选 | 安装阶段失败时回滚本次已装文件（默认关闭）。 |
 | `receipt_store(Arc<dyn ReceiptStore>)` | 回执、卸载、升级守卫 | 默认 `JsonReceiptStore`。 |
 | `root_policy(Arc<dyn RootPolicy>)` | User/Machine | `StdRootPolicy`。 |
 | `root_lock(Arc<dyn RootLock>)` | 可选 | `StdRootLock` 提供跨进程 advisory 锁。 |
@@ -555,4 +556,6 @@ artifact 的文件/目录与当时的哈希。v1 journal 加载后这些字段�
 - 持久环境仅支持 User scope。
 - vendor 卸载描述符仅覆盖 MSI 与 Machine deb/rpm。
 - 没有独立的 staging 目录：安装器直接写入安装根，journal 保证部分工作的可恢复性。
-- 安装阶段失败后不会自动回滚：Job 保留 journal，由调用方选择 resume、rollback 或 abandon。
+- 自动回滚是显式选项（`SessionBuilder::auto_rollback`），默认关闭；开启后安装阶段失败会删除
+  journal 仍能证明的文件并清除 journal。可能拥有系统状态的 vendor 安装绝不自动回滚；任何
+  无法删除的文件都会保留 journal 以便手动恢复。

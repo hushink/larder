@@ -168,6 +168,7 @@ requires a private root.
 | `work_dir(path)` | install | Staging directory. |
 | `installer(Arc<dyn Installer>)` | install | Register a kind. Register every kind used by manifests. |
 | `installer_factory(Arc<dyn InstallerFactory>)` | optional | Fallback when no registered installer matches a spec. |
+| `auto_rollback(bool)` | optional | Roll back files when an install-phase failure occurs (default off). |
 | `receipt_store(Arc<dyn ReceiptStore>)` | receipts, uninstall, upgrade guard | `JsonReceiptStore` is the default store. |
 | `root_policy(Arc<dyn RootPolicy>)` | User/Machine | `StdRootPolicy`. |
 | `root_lock(Arc<dyn RootLock>)` | optional | `StdRootLock` adds cross-process advisory locks. |
@@ -598,5 +599,7 @@ Not yet implemented (reserved or rejected):
 - Vendor uninstall descriptors exist for MSI and Machine deb/rpm only.
 - No separate staging directory: installers write into the install root, and the journal makes
   partial work recoverable.
-- No automatic rollback after an install-phase failure: the job leaves its journal and the caller
-  chooses resume, rollback, or abandon.
+- Automatic rollback is opt-in (`SessionBuilder::auto_rollback`). It is off by default; when on,
+  an install-phase failure removes files the journal still proves and clears the journal. Vendor
+  installs that may own system state are never rolled back automatically, and a file that cannot
+  be removed keeps the journal for manual recovery.

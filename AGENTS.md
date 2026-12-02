@@ -72,7 +72,8 @@ InPlace）、调度/协作锁/取消/journal 恢复、Restart Manager 占用进�
 `Session::start` 的 `JobId` / `JobHandle` 与 per-job 取消（会话级取消仍传播到所有作业）、
 `install_many_with_elevation`（批量安装中逐项挂起提权）、完整阶段事件
 （`Staging` / `VerifyInstall` / `Committing` / `Cleanup` / `Uninstalling`）、
-宿主本地化用的稳定消息码（`Event.code`、`ApprovalRequest.summary_code`）。
+宿主本地化用的稳定消息码（`Event.code`、`ApprovalRequest.summary_code`）、
+`auto_rollback` 可选策略（默认关闭；开启时安装阶段失败按 journal 哈希回滚，vendor 安装跳过）。
 
 目标过滤：`Manifest::plan_for(id, &[Target])` 按 `artifact.targets` 过滤并校验依赖闭包
 （空 targets 保留；依赖被过滤则拒绝）。Manifest 可用 `Manifest::builder()` /
@@ -302,7 +303,7 @@ on_uninstall = "keep"              # keep | ask | delete（delete 需审批）
 
 ## 18. 实现期默认值（非设计决策，若有异议可改）
 
-并发 `min(4, cores)`；root 锁等待 30s；进度节流 100ms/1%；安装器进程超时 30min（可配）；MSI 1618 重试 5 次（5s→80s）；重定向上限 10；归档限制 100k 条目 / 单文件 8GiB / 总解压 16GiB / 压缩比 100:1（仅对 >64MiB 生效）；符号链接深度 40。
+并发 `min(4, cores)`；root 锁等待 30s；进度节流 100ms/1%；安装器进程超时 30min（可配）；MSI 1618 重试 5 次（5s→80s）；重定向上限 10；归档限制 100k 条目 / 单文件 8GiB / 总解压 16GiB / 压缩比 100:1（仅对 >64MiB 生效）；符号链接深度 40；`auto_rollback` 默认关闭；进程输出每流保留尾部 64KiB。
 
 ## 19. 给 agent 的工作方式
 
