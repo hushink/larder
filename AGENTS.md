@@ -71,7 +71,8 @@ InPlace）、调度/协作锁/取消/journal 恢复、Restart Manager 占用进�
 `LocalFetcher`（`file://`，需 `allow_insecure_transport`）、`ShaulFetcher` 可配置并行连接数、
 `Session::start` 的 `JobId` / `JobHandle` 与 per-job 取消（会话级取消仍传播到所有作业）、
 `install_many_with_elevation`（批量安装中逐项挂起提权）、完整阶段事件
-（`Staging` / `VerifyInstall` / `Committing` / `Cleanup` / `Uninstalling`）。
+（`Staging` / `VerifyInstall` / `Committing` / `Cleanup` / `Uninstalling`）、
+宿主本地化用的稳定消息码（`Event.code`、`ApprovalRequest.summary_code`）。
 
 目标过滤：`Manifest::plan_for(id, &[Target])` 按 `artifact.targets` 过滤并校验依赖闭包
 （空 targets 保留；依赖被过滤则拒绝）。Manifest 可用 `Manifest::builder()` /

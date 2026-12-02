@@ -485,7 +485,11 @@ impl Installer for MyInstaller {
   `JobHandle::cancel()` to stop only that job; a session-wide cancel still stops every job.
   Dropping the handle does not cancel the job. `start` must run inside a tokio runtime.
 - Codesign and other non-fatal problems are emitted as `Phase::Warning` events with a message and
-  `EventSeverity::Warning`.
+  `EventSeverity::Warning`. Warning events carry a stable `code` (`requires_system`,
+  `signature_warning`, `optional_skipped`); `message` is the English fallback.
+- `ApprovalRequest.summary_code` identifies the approval (`install`, `uninstall`,
+  `persist_environment`, `rollback_recovery`, `user_data_delete`); `summary` is the English
+  fallback. Risk items are already structured by `RiskKind`.
 - Ready-made adapters: `ChannelSink` (tokio mpsc), `BlockingChannelSink` (std mpsc), and
   `CallbackSink`. The UI thread drains the receiver; the engine never waits for it.
 - `Logger` and `Observer` are replaceable diagnostic seams

@@ -455,6 +455,11 @@ impl Installer for MyInstaller {
   `JobHandle::cancel()` 只停止该作业；会话级取消仍会停止所有作业。丢弃句柄不会取消作业。
   `start` 必须在 tokio runtime 内调用。
 - codesign 等非致命问题以 `Phase::Warning` + `EventSeverity::Warning` + message 形式发出。
+  警告事件带稳定 `code`（`requires_system`、`signature_warning`、`optional_skipped`）；
+  `message` 为英文 fallback。
+- `ApprovalRequest.summary_code` 标识审批类别（`install`、`uninstall`、
+  `persist_environment`、`rollback_recovery`、`user_data_delete`）；`summary` 为英文
+  fallback。风险项已由 `RiskKind` 结构化。
 - 现成适配器：`ChannelSink`（tokio mpsc）、`BlockingChannelSink`（std mpsc）、`CallbackSink`。
   UI 线程消费接收端；引擎从不等待 UI。
 - `Logger` 与 `Observer` 是可替换的诊断 seam（`SessionBuilder::logger` / `observer`），
