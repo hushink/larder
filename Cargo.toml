@@ -28,7 +28,7 @@ minisign = "0.10"
 plist = "1"
 
 [workspace.package]
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.95"
 authors = ["weilanzhuan@gmail.com"]

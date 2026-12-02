@@ -16,9 +16,9 @@ shims = ["larder-core/shims"]
 tracing = ["larder-core/tracing"]
 
 [dependencies]
-larder-core = { path = "../larder-core", version = "0.2.0" }
-larder-installers = { path = "../larder-installers", version = "0.2.0" }
-larder-platform = { path = "../larder-platform", version = "0.2.0" }
+larder-core = { path = "../larder-core", version = "0.3.0" }
+larder-installers = { path = "../larder-installers", version = "0.3.0" }
+larder-platform = { path = "../larder-platform", version = "0.3.0" }
 async-trait.workspace = true
 
 [dev-dependencies]
