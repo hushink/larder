@@ -75,7 +75,8 @@ InPlace）、调度/协作锁/取消/journal 恢复、Restart Manager 占用进�
 宿主本地化用的稳定消息码（`Event.code`、`ApprovalRequest.summary_code`）、
 `auto_rollback` 可选策略（默认关闭；开启时安装阶段失败按 journal 哈希回滚，vendor 安装跳过）、
 staging 协议（归档安装器先解压到 `<install_root>/.larder-staging` 再移入目标，journal 记录
-staging 根；成功清理，失败保留，rollback/abandon 清理）。
+staging 根；成功清理，失败保留，rollback/abandon 清理）、`tracing` 可选 feature
+（开启时默认注入 `TracingLogger` / `TracingObserver`，不绑定全局 subscriber）。
 
 目标过滤：`Manifest::plan_for(id, &[Target])` 按 `artifact.targets` 过滤并校验依赖闭包
 （空 targets 保留；依赖被过滤则拒绝）。Manifest 可用 `Manifest::builder()` /
@@ -300,7 +301,10 @@ on_uninstall = "keep"              # keep | ask | delete（delete 需审批）
 - `larder` 门面不默认依赖下载实现；`larder-shaul` 是独立可选 crate。
 - `hmac`（回执 + 提权 envelope MAC）与 `shims`（`expose` → `<install_root>/bin`）为可选 feature，
   默认开启；关闭时对应 API 不编译，带 `receipt.mac` 的回执与非空 `expose` 一律拒绝，绝不静默降级。
-- 其余 feature（`sources`、`cache`、`sevenz`、`scripts`、`koanf`、`tracing`）尚未实现，不声明空 feature。
+- `tracing` 为可选 feature（默认关闭）：开启时 `SessionBuilder` 在宿主未显式配置时默认注入
+  `TracingLogger` / `TracingObserver`，把 `Logger` / `Observer` 记录转发到 tracing；库仍不绑定
+  全局 subscriber。
+- 其余 feature（`sources`、`cache`、`sevenz`、`scripts`、`koanf`）尚未实现，不声明空 feature。
 - `larder` 是唯一对外入口；`larder-blocking` 提供同步门面。
 
 ## 18. 实现期默认值（非设计决策，若有异议可改）

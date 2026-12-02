@@ -493,6 +493,9 @@ impl Installer for MyInstaller {
   fallback. Risk items are already structured by `RiskKind`.
 - Ready-made adapters: `ChannelSink` (tokio mpsc), `BlockingChannelSink` (std mpsc), and
   `CallbackSink`. The UI thread drains the receiver; the engine never waits for it.
+- With the `tracing` feature enabled, the session installs `TracingLogger` and `TracingObserver`
+  when the host did not supply its own, forwarding records to `tracing` without installing a
+  global subscriber.
 - `Logger` and `Observer` are replaceable diagnostic seams
   (`SessionBuilder::logger` / `observer`), both no-op by default. Log records carry level,
   target, message, and software/install/artifact ids; observations are spans
@@ -562,7 +565,9 @@ directories for the filesystem and fakes only at the documented seams.
 ## 18. Status and limitations in 0.1.0
 
 Cargo features: `hmac` (receipt + elevation-envelope MAC) and `shims` (`expose` →
-`<install_root>/bin`) are enabled by default. With `--no-default-features`,
+`<install_root>/bin`) are enabled by default. `tracing` is optional and off by default; when
+enabled, the session forwards diagnostic records to `tracing` unless the host supplies its own
+`Logger` / `Observer`. With `--no-default-features`,
 `with_hmac_key` / `with_mac` disappear from the API; receipts carrying `receipt.mac` and envelopes
 carrying a MAC are rejected rather than trusted; and any non-empty `expose` fails
 `plan.validate()` with `Error::Unsupported`.

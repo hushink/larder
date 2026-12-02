@@ -463,6 +463,8 @@ impl Installer for MyInstaller {
   fallback。风险项已由 `RiskKind` 结构化。
 - 现成适配器：`ChannelSink`（tokio mpsc）、`BlockingChannelSink`（std mpsc）、`CallbackSink`。
   UI 线程消费接收端；引擎从不等待 UI。
+- 启用 `tracing` feature 时，若宿主未显式配置，Session 会默认注入 `TracingLogger` 与
+  `TracingObserver`，把记录转发到 `tracing`，但仍不安装全局 subscriber。
 - `Logger` 与 `Observer` 是可替换的诊断 seam（`SessionBuilder::logger` / `observer`），
   默认 no-op。日志记录带 level、target、message 与 software/install/artifact id；
   观测是 span（`started`/`finished`/`failed`），带耗时与错误摘要。两者都不包含文件内容
@@ -526,7 +528,8 @@ artifact 会在 `plan.validate()` 中失败。
 ## 18. 0.1.0 状态与限制
 
 Cargo feature：`hmac`（回执 + 提权 envelope MAC）与 `shims`（`expose` → `<install_root>/bin`）
-默认开启。`--no-default-features` 时：`with_hmac_key` / `with_mac` 从 API 消失；带
+默认开启。`tracing` 为可选 feature，默认关闭；开启时若宿主未提供自己的 `Logger` / `Observer`，
+Session 会把诊断记录转发到 `tracing`。`--no-default-features` 时：`with_hmac_key` / `with_mac` 从 API 消失；带
 `receipt.mac` 的回执与带 MAC 的 envelope 一律拒绝而非信任；任何非空 `expose` 使
 `plan.validate()` 返回 `Error::Unsupported`。
 
