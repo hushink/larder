@@ -7,23 +7,37 @@ use tokio::io::{AsyncRead, AsyncReadExt};
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 
-/// Runs external processes with stdout/stderr capture and a timeout.
+/// The default number of bytes kept from each captured stream.
+pub const DEFAULT_OUTPUT_LIMIT: usize = 64 * 1024;
+
+/// Runs external processes with bounded stdout/stderr capture and a timeout.
 #[derive(Debug, Clone)]
 pub struct StdProcessRunner {
     timeout: Duration,
+    output_limit: usize,
 }
 
 impl Default for StdProcessRunner {
     fn default() -> Self {
-        Self {
-            timeout: DEFAULT_TIMEOUT,
-        }
+        Self::new(DEFAULT_TIMEOUT)
     }
 }
 
 impl StdProcessRunner {
     pub fn new(timeout: Duration) -> Self {
-        Self { timeout }
+        Self {
+            timeout,
+            output_limit: DEFAULT_OUTPUT_LIMIT,
+        }
+    }
+
+    /// Keeps at most `limit` trailing bytes from stdout and stderr.
+    ///
+    /// A runaway installer cannot exhaust memory through its output; the tail
+    /// of each stream is kept because it usually carries the failure reason.
+    pub fn with_output_limit(mut self, limit: usize) -> Self {
+        self.output_limit = limit.max(1);
+        self
     }
 }
 
@@ -45,8 +59,9 @@ impl ProcessRunner for StdProcessRunner {
         })?;
 
         let pid = child.id();
-        let stdout_task = tokio::spawn(read_all(child.stdout.take()));
-        let stderr_task = tokio::spawn(read_all(child.stderr.take()));
+        let output_limit = self.output_limit;
+        let stdout_task = tokio::spawn(read_bounded(child.stdout.take(), output_limit));
+        let stderr_task = tokio::spawn(read_bounded(child.stderr.take(), output_limit));
 
         let status = match tokio::time::timeout(self.timeout, child.wait()).await {
             Ok(Ok(status)) => status,
@@ -87,14 +102,31 @@ impl ProcessRunner for StdProcessRunner {
     }
 }
 
-async fn read_all<R>(reader: Option<R>) -> Vec<u8>
+async fn read_bounded<R>(reader: Option<R>, limit: usize) -> Vec<u8>
 where
     R: AsyncRead + Unpin,
 {
+    let Some(mut reader) = reader else {
+        return Vec::new();
+    };
+
     let mut buffer = Vec::new();
-    if let Some(mut reader) = reader {
-        let _ = reader.read_to_end(&mut buffer).await;
+    let mut chunk = [0_u8; 8192];
+
+    loop {
+        match reader.read(&mut chunk).await {
+            Ok(0) => break,
+            Ok(read) => {
+                buffer.extend_from_slice(&chunk[..read]);
+                if buffer.len() > limit {
+                    let excess = buffer.len() - limit;
+                    buffer.drain(..excess);
+                }
+            }
+            Err(_) => break,
+        }
     }
+
     buffer
 }
 

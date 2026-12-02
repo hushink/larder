@@ -21,7 +21,7 @@ pub use environment_d::EnvironmentDStore;
 pub use environment_store::WindowsEnvironmentStore;
 pub use folders::StdKnownFolders;
 pub use launch_agent::LaunchAgentStore;
-pub use process_runner::StdProcessRunner;
+pub use process_runner::{DEFAULT_OUTPUT_LIMIT, StdProcessRunner};
 pub use restart_manager::{ProcessInfo, RestartManagerInspector};
 pub use root::StdRootPolicy;
 pub use root_lock::StdRootLock;
