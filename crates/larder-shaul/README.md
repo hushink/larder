@@ -15,6 +15,7 @@ use larder::Session;
 use larder_shaul::ShaulFetcher;
 
 let fetcher = ShaulFetcher::new(shaul::Config::default())?;
+// Or allow segmented downloads: ShaulFetcher::with_connections(config, 4)?
 let session = Session::builder()
     .fetcher(Arc::new(fetcher))
     .build()?;

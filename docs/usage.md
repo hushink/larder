@@ -164,7 +164,7 @@ requires a private root.
 
 | Builder method | Required for | Purpose |
 |---|---|---|
-| `fetcher(Arc<dyn Fetcher>)` | install | Downloads artifacts (`larder-shaul` or custom). |
+| `fetcher(Arc<dyn Fetcher>)` | install | Downloads artifacts (`larder-shaul`, `LocalFetcher` for `file://` sources with `allow_insecure_transport`, or custom). |
 | `work_dir(path)` | install | Staging directory. |
 | `installer(Arc<dyn Installer>)` | install | Register a kind. Register every kind used by manifests. |
 | `installer_factory(Arc<dyn InstallerFactory>)` | optional | Fallback when no registered installer matches a spec. |

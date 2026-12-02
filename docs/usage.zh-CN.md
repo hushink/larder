@@ -159,7 +159,7 @@ verify = { sha256 = "…", minisign = "<detached signature text>" }
 
 | Builder 方法 | 何时需要 | 用途 |
 |---|---|---|
-| `fetcher(Arc<dyn Fetcher>)` | 安装 | 下载 artifact（`larder-shaul` 或自定义）。 |
+| `fetcher(Arc<dyn Fetcher>)` | 安装 | 下载 artifact（`larder-shaul`、用于 `file://` 的 `LocalFetcher`（需 `allow_insecure_transport`）或自定义）。 |
 | `work_dir(path)` | 安装 | staging 目录。 |
 | `installer(Arc<dyn Installer>)` | 安装 | 注册 kind；manifest 用到的 kind 都要注册。 |
 | `installer_factory(Arc<dyn InstallerFactory>)` | 可选 | 无匹配已注册安装器时兜底。 |
