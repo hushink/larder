@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0](https://github.com/hushink/larder/compare/larder-core-v0.2.0...larder-core-v0.3.0) - 2026-12-02
+
+### Other
+
+- make extensible public structs non-exhaustive
+
 ## [0.2.0](https://github.com/hushink/larder/compare/larder-core-v0.1.1...larder-core-v0.2.0) - 2026-12-02
 
 ### Added
