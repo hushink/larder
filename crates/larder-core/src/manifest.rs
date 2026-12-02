@@ -27,7 +27,7 @@ impl Manifest {
 
     /// Parses a TOML manifest and rejects unsupported schema versions.
     pub fn from_toml(input: &str) -> Result<Self> {
-        let manifest: Self = toml::from_str(input)?;
+        let manifest: Self = toml::from_str(input).map_err(crate::error::ManifestError::from)?;
         if manifest.schema_version != SUPPORTED_SCHEMA_VERSION {
             return Err(Error::UnsupportedSchema {
                 found: manifest.schema_version,

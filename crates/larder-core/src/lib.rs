@@ -41,7 +41,7 @@ pub use engine::{
     UninstallCtx, UninstallHandoff, UninstallOutcome, UpgradeOutcome, UpgradeStrategy, VerifyCtx,
 };
 pub use environment::{EnvironmentPlan, EnvironmentStore};
-pub use error::{Error, Result};
+pub use error::{Error, ManifestError, Result};
 pub use folders::KnownFolders;
 pub use local_fetcher::LocalFetcher;
 pub use manifest::{

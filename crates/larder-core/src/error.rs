@@ -5,12 +5,18 @@ use thiserror::Error;
 use crate::model::Scope;
 use crate::risk::RiskKind;
 
+/// A manifest parse failure, kept opaque so the public API does not expose the
+/// TOML crate's error type.
+#[derive(Debug, Error)]
+#[error("{0}")]
+pub struct ManifestError(#[from] toml::de::Error);
+
 /// Errors produced by `larder-core`.
 #[derive(Debug, Error)]
 #[non_exhaustive]
 pub enum Error {
     #[error("manifest error: {0}")]
-    Manifest(#[from] toml::de::Error),
+    Manifest(#[from] ManifestError),
 
     #[error("unsupported manifest schema_version {found}; this build supports {supported}")]
     UnsupportedSchema { found: u32, supported: u32 },
