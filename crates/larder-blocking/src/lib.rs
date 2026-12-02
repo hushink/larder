@@ -46,6 +46,15 @@ impl BlockingSession {
         self.runtime.block_on(self.session.install_many(plans))
     }
 
+    /// Runs several install plans concurrently, suspending plans that need elevation.
+    pub fn install_many_with_elevation(
+        &self,
+        plans: Vec<InstallPlan>,
+    ) -> Vec<Result<InstallOutcome>> {
+        self.runtime
+            .block_on(self.session.install_many_with_elevation(plans))
+    }
+
     /// Runs one install plan, suspending for elevation when required.
     pub fn install_with_elevation(&self, plan: InstallPlan) -> Result<InstallOutcome> {
         self.runtime
