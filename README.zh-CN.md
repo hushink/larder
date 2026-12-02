@@ -36,7 +36,14 @@ Read this in [English](README.md).
 - **崩溃恢复** —— journal v2 记录已完成的 artifact；可 resume、rollback 或 abandon 崩溃的
   Job，无需猜测。
 - **持久状态** —— 回执、每 root 索引与可选 HMAC，以及跨进程 advisory root 锁。
-- **可替换诊断** —— 结构化 `Logger` 与 `Observer`（默认 no-op），不绑定全局 subscriber。
+- **Job 句柄** —— `Session::start` 返回 `JobHandle`，支持 per-job 取消并携带 install id。
+- **归档 staging** —— zip 与 tar 先解压到 `<install_root>/.larder-staging`，journal 记录该根，
+  所有条目通过检查后才移入目标。
+- **可选回滚** —— `auto_rollback` 删除失败安装仍能证明的文件；vendor 安装绝不自动回滚。
+- **可本地化诊断** —— 警告与审批带稳定码（`Event.code`、`ApprovalRequest.summary_code`），
+  英文文案作为 fallback。
+- **可替换诊断** —— 结构化 `Logger` 与 `Observer`（默认 no-op），不绑定全局 subscriber；
+  可选 `tracing` feature 会把它们转发到 `tracing`。
 
 ## Crate 结构
 

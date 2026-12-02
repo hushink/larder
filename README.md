@@ -40,8 +40,16 @@ Read this in [简体中文](README.zh-CN.md).
   crashed job without guessing.
 - **Durable state** — receipts with a per-root index and optional HMAC, plus cross-process
   advisory root locks.
+- **Job handles** — `Session::start` returns a `JobHandle` with per-job cancellation and the
+  install id.
+- **Staged archives** — zip and tar installs unpack into `<install_root>/.larder-staging`, record
+  it in the journal, and move into place only after every entry passed its checks.
+- **Opt-in rollback** — `auto_rollback` removes files a failed install still proves; vendor
+  installs are never rolled back automatically.
+- **Localizable diagnostics** — warnings and approvals carry stable codes (`Event.code`,
+  `ApprovalRequest.summary_code`) beside English fallbacks.
 - **Replaceable diagnostics** — structured `Logger` and `Observer` seams (no-op by default) with
-  no global subscriber.
+  no global subscriber; an optional `tracing` feature forwards them to `tracing`.
 
 ## Crates
 
