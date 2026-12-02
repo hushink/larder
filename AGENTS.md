@@ -73,7 +73,9 @@ InPlace）、调度/协作锁/取消/journal 恢复、Restart Manager 占用进�
 `install_many_with_elevation`（批量安装中逐项挂起提权）、完整阶段事件
 （`Staging` / `VerifyInstall` / `Committing` / `Cleanup` / `Uninstalling`）、
 宿主本地化用的稳定消息码（`Event.code`、`ApprovalRequest.summary_code`）、
-`auto_rollback` 可选策略（默认关闭；开启时安装阶段失败按 journal 哈希回滚，vendor 安装跳过）。
+`auto_rollback` 可选策略（默认关闭；开启时安装阶段失败按 journal 哈希回滚，vendor 安装跳过）、
+staging 协议（归档安装器先解压到 `<install_root>/.larder-staging` 再移入目标，journal 记录
+staging 根；成功清理，失败保留，rollback/abandon 清理）。
 
 目标过滤：`Manifest::plan_for(id, &[Target])` 按 `artifact.targets` 过滤并校验依赖闭包
 （空 targets 保留；依赖被过滤则拒绝）。Manifest 可用 `Manifest::builder()` /

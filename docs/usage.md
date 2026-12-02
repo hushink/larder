@@ -587,7 +587,8 @@ Implemented: manifests/signatures, plans, scopes/layout, installers listed in §
 elevation install/uninstall, receipts/index/HMAC, environment persistence/revert, user_data rules,
 upgrades (SideBySide/VendorManaged/InPlace), scheduling/locks/cancellation, journal v2 crash
 recovery (resume/rollback/abandon), process inspection, optional artifacts + `skip_artifacts`,
-informational `requires_system`, vendor artifact-level `scope`, `hmac`/`shims` feature gating.
+informational `requires_system`, vendor artifact-level `scope`, `hmac`/`shims` feature gating,
+staging (`<install_root>/.larder-staging`, recorded in the journal), and opt-in automatic rollback.
 
 Not yet implemented (reserved or rejected):
 
@@ -597,8 +598,6 @@ Not yet implemented (reserved or rejected):
   `Error::Elevation`.
 - Persistent environment is User-scope only.
 - Vendor uninstall descriptors exist for MSI and Machine deb/rpm only.
-- No separate staging directory: installers write into the install root, and the journal makes
-  partial work recoverable.
 - Automatic rollback is opt-in (`SessionBuilder::auto_rollback`). It is off by default; when on,
   an install-phase failure removes files the journal still proves and clears the journal. Vendor
   installs that may own system state are never rolled back automatically, and a file that cannot

@@ -546,7 +546,8 @@ artifact 的文件/目录与当时的哈希。v1 journal 加载后这些字段�
 已实现：manifest/签名、plan、scope/布局、§2.3 的安装器、审批、提权安装/卸载、回执/索引/HMAC、
 环境持久化/回退、user_data 规则、升级（SideBySide/VendorManaged/InPlace）、调度/锁/取消、journal v2
 崩溃恢复（resume/rollback/abandon）、占用进程查询、optional artifact + `skip_artifacts`、信息性
-`requires_system`、vendor artifact 级 `scope`、`hmac`/`shims` feature 门控。
+`requires_system`、vendor artifact 级 `scope`、`hmac`/`shims` feature 门控、
+staging（`<install_root>/.larder-staging`，记录在 journal 中）与可选的自动回滚。
 
 尚未实现（保留或拒绝）：
 
@@ -555,7 +556,6 @@ artifact 的文件/目录与当时的哈希。v1 journal 加载后这些字段�
 - `upgrade` 不会为提权挂起；需要特权安装动作的计划会以 `Error::Elevation` 失败。
 - 持久环境仅支持 User scope。
 - vendor 卸载描述符仅覆盖 MSI 与 Machine deb/rpm。
-- 没有独立的 staging 目录：安装器直接写入安装根，journal 保证部分工作的可恢复性。
 - 自动回滚是显式选项（`SessionBuilder::auto_rollback`），默认关闭；开启后安装阶段失败会删除
   journal 仍能证明的文件并清除 journal。可能拥有系统状态的 vendor 安装绝不自动回滚；任何
   无法删除的文件都会保留 journal 以便手动恢复。
