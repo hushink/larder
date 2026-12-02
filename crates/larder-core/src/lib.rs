@@ -35,10 +35,10 @@ pub use engine::{
     ApprovalBroker, ApprovalDecision, ApprovalRequest, CodesignPolicy, Conflict, ConflictDecision,
     ConflictResolver, ElevationHandoff, ElevationUninstallOutcome, Event, EventSeverity, EventSink,
     FetchRequest, FetchedArtifact, Fetcher, InstallCtx, InstallOutcome, InstalledArtifact,
-    InstalledFile, InstalledPaths, Installer, InstallerFactory, Outcome, PersistOutcome, Phase,
-    PreviousVersion, ProcessInspector, ProcessUsage, Progress, ProgressSink, QuarantineCtx,
-    RollbackReport, Session, SessionBuilder, SignatureReport, SignatureStatus, UninstallCtx,
-    UninstallHandoff, UninstallOutcome, UpgradeOutcome, UpgradeStrategy, VerifyCtx,
+    InstalledFile, InstalledPaths, Installer, InstallerFactory, JobHandle, JobId, Outcome,
+    PersistOutcome, Phase, PreviousVersion, ProcessInspector, ProcessUsage, Progress, ProgressSink,
+    QuarantineCtx, RollbackReport, Session, SessionBuilder, SignatureReport, SignatureStatus,
+    UninstallCtx, UninstallHandoff, UninstallOutcome, UpgradeOutcome, UpgradeStrategy, VerifyCtx,
 };
 pub use environment::{EnvironmentPlan, EnvironmentStore};
 pub use error::{Error, Result};

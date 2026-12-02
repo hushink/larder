@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::fmt;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
@@ -789,6 +790,53 @@ pub struct Session {
     allow_insecure_transport: bool,
 }
 
+/// Identifies one job started by [`Session::start`].
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct JobId(String);
+
+impl JobId {
+    /// The underlying install id.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for JobId {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+/// A running install job started by [`Session::start`].
+///
+/// Dropping the handle does not cancel the job; call [`JobHandle::cancel`] and
+/// wait to observe the cancellation.
+pub struct JobHandle {
+    id: JobId,
+    cancel: CancellationToken,
+    task: tokio::task::JoinHandle<Result<Outcome>>,
+}
+
+impl JobHandle {
+    /// The job's install id.
+    pub fn id(&self) -> &JobId {
+        &self.id
+    }
+
+    /// Requests cancellation of this job only.
+    pub fn cancel(&self) {
+        self.cancel.cancel();
+    }
+
+    /// Waits for the job and returns its outcome.
+    pub async fn wait(self) -> Result<Outcome> {
+        match self.task.await {
+            Ok(result) => result,
+            Err(error) => Err(Error::Internal(format!("install job failed: {error}"))),
+        }
+    }
+}
+
 const DEFAULT_ELEVATION_TTL: Duration = Duration::from_secs(600);
 
 /// Whether a job may install next to an already active version.
@@ -900,12 +948,44 @@ impl Session {
     /// Plans that require elevation are refused; use [`Session::install_with_elevation`]
     /// for those.
     pub async fn install(&self, plan: InstallPlan) -> Result<Outcome> {
+        self.install_with_token(plan, None, self.cancel.clone())
+            .await
+    }
+
+    /// Starts an install job and returns a handle without waiting for it.
+    ///
+    /// Must be called inside a tokio runtime. The job uses a child of the
+    /// session's cancellation token, so [`JobHandle::cancel`] stops only this
+    /// job while a session-wide cancel still stops every job.
+    pub fn start(&self, plan: InstallPlan) -> JobHandle {
+        let id = JobId(new_install_id());
+        let cancel = self.cancel.child_token();
+        let session = self.clone();
+        let job_id = id.clone();
+        let task_cancel = cancel.clone();
+        let task = tokio::spawn(async move {
+            session
+                .install_with_token(plan, Some(job_id.0.clone()), task_cancel)
+                .await
+        });
+        JobHandle { id, cancel, task }
+    }
+
+    async fn install_with_token(
+        &self,
+        plan: InstallPlan,
+        install_id: Option<String>,
+        cancel: CancellationToken,
+    ) -> Result<Outcome> {
         let root_key = self.root_lock_key(&plan);
         let _guard = self
             .begin_job(Some(plan.software().id.as_str()), root_key.as_deref(), true)
             .await?;
 
-        match self.run_job(plan, true, JobKind::Fresh, None, None).await? {
+        match self
+            .run_job(plan, true, JobKind::Fresh, None, None, install_id, cancel)
+            .await?
+        {
             InstallOutcome::Done(outcome) => Ok(outcome),
             InstallOutcome::AwaitingElevation(_) => Err(Error::Internal(
                 "install refused elevation but received a handoff".to_owned(),
@@ -987,6 +1067,8 @@ impl Session {
                 JobKind::Upgrade,
                 install_root_override.as_deref(),
                 None,
+                None,
+                self.cancel.clone(),
             )
             .await?
         {
@@ -1057,7 +1139,16 @@ impl Session {
             .begin_job(Some(plan.software().id.as_str()), root_key.as_deref(), true)
             .await?;
 
-        self.run_job(plan, false, JobKind::Fresh, None, None).await
+        self.run_job(
+            plan,
+            false,
+            JobKind::Fresh,
+            None,
+            None,
+            None,
+            self.cancel.clone(),
+        )
+        .await
     }
 
     /// Runs several install plans concurrently, preserving input order in the results.
@@ -1106,6 +1197,7 @@ impl Session {
             .collect()
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn run_job(
         &self,
         plan: InstallPlan,
@@ -1113,6 +1205,8 @@ impl Session {
         kind: JobKind,
         install_root_override: Option<&Path>,
         resume: Option<Journal>,
+        install_id_override: Option<String>,
+        cancel: CancellationToken,
     ) -> Result<InstallOutcome> {
         let software_id = plan.software().id.clone();
         let software_version = plan.software().version.to_string();
@@ -1125,7 +1219,9 @@ impl Session {
                 kind,
                 install_root_override,
                 resume,
+                install_id_override,
                 seq.clone(),
+                &cancel,
             )
             .await;
 
@@ -1198,6 +1294,7 @@ impl Session {
         result
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn run_job_inner(
         &self,
         plan: InstallPlan,
@@ -1205,7 +1302,9 @@ impl Session {
         kind: JobKind,
         install_root_override: Option<&Path>,
         resume: Option<Journal>,
+        install_id_override: Option<String>,
         seq: Arc<AtomicU64>,
+        cancel: &CancellationToken,
     ) -> Result<InstallOutcome> {
         let software = plan.software();
         let resuming = resume.is_some();
@@ -1213,7 +1312,7 @@ impl Session {
         // the job it belongs to.
         let install_id = match &resume {
             Some(journal) => journal.install_id.clone(),
-            None => new_install_id(),
+            None => install_id_override.unwrap_or_else(new_install_id),
         };
         let mut events = EventEmitter {
             sink: self.event_sink.as_deref(),
@@ -1232,7 +1331,7 @@ impl Session {
             .as_ref()
             .ok_or_else(|| Error::Configuration("work_dir is required".to_owned()))?;
 
-        if self.cancel.is_cancelled() {
+        if cancel.is_cancelled() {
             events.emit(Phase::Cancelled, None);
             return Err(Error::Cancelled);
         }
@@ -1397,7 +1496,7 @@ impl Session {
             if already_completed.contains(&artifact.id) {
                 continue;
             }
-            if self.cancel.is_cancelled() {
+            if cancel.is_cancelled() {
                 events.emit(Phase::Cancelled, Some(&artifact.id));
                 return Err(Error::Cancelled);
             }
@@ -1435,7 +1534,7 @@ impl Session {
                             events.emit_progress(Some(&artifact.id), update.progress, update.at);
                         }
                     }
-                    _ = self.cancel.cancelled() => {
+                    _ = cancel.cancelled() => {
                         events.emit(Phase::Cancelled, Some(&artifact.id));
                         return Err(Error::Cancelled);
                     }
@@ -1475,7 +1574,7 @@ impl Session {
                 }
             }
 
-            if self.cancel.is_cancelled() {
+            if cancel.is_cancelled() {
                 events.emit(Phase::Cancelled, Some(&artifact.id));
                 return Err(Error::Cancelled);
             }
@@ -1604,7 +1703,7 @@ impl Session {
         }
 
         if !approval_risks.is_empty() {
-            if self.cancel.is_cancelled() {
+            if cancel.is_cancelled() {
                 events.emit(Phase::Cancelled, None);
                 return Err(Error::Cancelled);
             }
@@ -1624,7 +1723,7 @@ impl Session {
 
             let decision = tokio::select! {
                 decision = broker.request(request) => decision,
-                _ = self.cancel.cancelled() => {
+                _ = cancel.cancelled() => {
                     events.emit(Phase::Cancelled, None);
                     return Err(Error::Cancelled);
                 }
@@ -1727,6 +1826,7 @@ impl Session {
                 installers: &installers,
                 elevated_artifacts: &elevated,
                 seq: events.seq.clone(),
+                cancel,
                 warnings,
                 journal,
             })
@@ -1744,6 +1844,7 @@ impl Session {
             installers,
             elevated_artifacts,
             seq,
+            cancel,
             warnings,
             mut journal,
         } = job;
@@ -1756,7 +1857,7 @@ impl Session {
             seq,
         };
 
-        if self.cancel.is_cancelled() {
+        if cancel.is_cancelled() {
             events.emit(Phase::Cancelled, None);
             return Err(Error::Cancelled);
         }
@@ -1773,7 +1874,7 @@ impl Session {
         }
 
         for ((artifact, fetched), installer) in staged.into_iter().zip(installers) {
-            if self.cancel.is_cancelled() {
+            if cancel.is_cancelled() {
                 events.emit(Phase::Cancelled, Some(&artifact.id));
                 return Err(Error::Cancelled);
             }
@@ -2001,6 +2102,7 @@ impl Session {
             installers: &installers,
             elevated_artifacts: &handoff.elevated_artifacts,
             seq: Arc::new(AtomicU64::new(handoff.event_seq)),
+            cancel: &self.cancel,
             warnings: handoff.warnings,
             journal,
         })
@@ -2605,7 +2707,15 @@ impl Session {
         }
 
         let result = self
-            .run_job(plan, false, JobKind::Fresh, None, Some(journal))
+            .run_job(
+                plan,
+                false,
+                JobKind::Fresh,
+                None,
+                Some(journal),
+                None,
+                self.cancel.clone(),
+            )
             .await;
         if result.is_ok() {
             self.log(
@@ -3359,5 +3469,8 @@ struct FinishJob<'a> {
     elevated_artifacts: &'a HashSet<String>,
     /// Shared event sequence, so resumed jobs keep one monotonic counter.
     seq: Arc<AtomicU64>,
+    /// The job's cancellation token (a child of the session token for
+    /// [`Session::start`] jobs).
+    cancel: &'a CancellationToken,
     warnings: Vec<String>,
 }
