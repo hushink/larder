@@ -45,10 +45,15 @@ pub enum Phase {
     Preflight,
     Fetching,
     Verifying,
+    Staging,
     AwaitingApproval,
     AwaitingElevation,
     Warning,
     Installing,
+    VerifyInstall,
+    Committing,
+    Cleanup,
+    Uninstalling,
     Done,
     Failed,
     Cancelled,
@@ -1724,6 +1729,7 @@ impl Session {
             staged.push((artifact.clone(), fetched));
         }
 
+        events.emit(Phase::Staging, None);
         let installers = self.resolve_installers(&staged)?;
         let verify_warnings = self
             .verify_staged(software, &staged, &installers, install_root, plan.scope())
@@ -2022,6 +2028,7 @@ impl Session {
                 "installed",
                 install_started,
             );
+            events.emit(Phase::VerifyInstall, Some(&artifact.id));
             let entry = journal_artifact(&artifact, &installed_artifact, install_root)?;
             if let (Some(journal), Some(store)) = (journal.as_mut(), &self.receipt_store) {
                 journal.completed.push(entry.clone());
@@ -2043,6 +2050,7 @@ impl Session {
                 .collect(),
         };
 
+        events.emit(Phase::Committing, None);
         let receipt_id = if let Some(store) = &self.receipt_store {
             let commit_started = self.clock.now();
             self.observe(Observation {
@@ -2104,6 +2112,7 @@ impl Session {
         if let Some(store) = &self.receipt_store {
             store.clear_journal(install_id).await?;
         }
+        events.emit(Phase::Cleanup, None);
 
         let installed = receipt_entries
             .into_iter()
@@ -2503,6 +2512,15 @@ impl Session {
             .ok_or(Error::MissingReceiptStore)?;
         let owned_state = owned_state(receipt)?;
 
+        let mut events = EventEmitter {
+            sink: self.event_sink.as_deref(),
+            clock: self.clock.as_ref(),
+            software_id: receipt.software_id.clone(),
+            install_id: Some(receipt.install_id.clone()),
+            seq: Arc::new(AtomicU64::new(0)),
+        };
+        events.emit(Phase::Uninstalling, None);
+
         let started = self.clock.now();
         self.log(
             LogLevel::Info,
@@ -2661,6 +2679,8 @@ impl Session {
         }
 
         store.mark_removed(&receipt.install_id).await?;
+        events.emit(Phase::Cleanup, None);
+        events.emit(Phase::Done, None);
 
         self.log(
             LogLevel::Info,
