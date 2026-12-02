@@ -141,7 +141,7 @@ pub trait Observer: Send + Sync { fn observe(&self, observation: Observation<'_>
 Preflight → Fetch → Verify → Stage → AwaitApproval
   → AwaitElevation（外部提权）→ Install → VerifyInstall
   → Commit → Receipt → Cleanup
-失败 → 逆序补偿 → RollbackReport / NeedsAttention
+失败 → 逆序补偿（`auto_rollback`，默认关闭）→ RollbackReport / NeedsAttention
 取消 → journal + staging 保留，可恢复
 ```
 
