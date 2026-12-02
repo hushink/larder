@@ -44,6 +44,10 @@ pub struct ArchiveLimits {
     pub max_entries: u64,
     pub max_file_size: u64,
     pub max_total_size: u64,
+    /// Maximum expansion ratio for a single entry above `compression_ratio_min_size`.
+    pub max_compression_ratio: u64,
+    /// Entries at or below this size skip the compression-ratio check.
+    pub compression_ratio_min_size: u64,
 }
 
 impl Default for ArchiveLimits {
@@ -52,6 +56,8 @@ impl Default for ArchiveLimits {
             max_entries: 100_000,
             max_file_size: 8 * 1024 * 1024 * 1024,
             max_total_size: 16 * 1024 * 1024 * 1024,
+            max_compression_ratio: 100,
+            compression_ratio_min_size: 64 * 1024 * 1024,
         }
     }
 }
@@ -93,13 +99,23 @@ impl Installer for ArchiveZipInstaller {
             None => ctx.install_root.to_path_buf(),
         };
 
-        let (files, directories) = extract(
-            &ctx.fetched.path,
-            &destination,
-            ctx.install_root,
-            spec.strip_components as usize,
-            &self.limits,
-        )?;
+        // Extraction is CPU and disk bound; run it off the async runtime so a
+        // large archive cannot starve the host's other tasks.
+        let archive_path = ctx.fetched.path.clone();
+        let install_root = ctx.install_root.to_path_buf();
+        let strip_components = spec.strip_components as usize;
+        let limits = self.limits.clone();
+        let (files, directories) = tokio::task::spawn_blocking(move || {
+            extract(
+                &archive_path,
+                &destination,
+                &install_root,
+                strip_components,
+                &limits,
+            )
+        })
+        .await
+        .map_err(|error| Error::Archive(format!("zip extraction task failed: {error}")))??;
 
         Ok(InstalledArtifact {
             artifact_id: ctx.artifact.id.clone(),
@@ -244,6 +260,18 @@ fn check_limits(archive: &mut ZipArchive<std::fs::File>, limits: &ArchiveLimits)
             return Err(Error::Archive(format!(
                 "zip entry `{name}` is {size} bytes; limit is {}",
                 limits.max_file_size
+            )));
+        }
+
+        let compressed = entry.compressed_size();
+        if size > limits.compression_ratio_min_size
+            && compressed > 0
+            && size / compressed > limits.max_compression_ratio
+        {
+            return Err(Error::Archive(format!(
+                "zip entry `{name}` has a compression ratio of {}:1; limit is {}:1",
+                size / compressed,
+                limits.max_compression_ratio
             )));
         }
 

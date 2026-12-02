@@ -47,13 +47,22 @@ impl Installer for ArchiveTarGzInstaller {
             None => ctx.install_root.to_path_buf(),
         };
 
-        let (files, directories) = extract(
-            &ctx.fetched.path,
-            &destination,
-            ctx.install_root,
-            spec.strip_components as usize,
-            &self.limits,
-        )?;
+        // Extraction is CPU and disk bound; run it off the async runtime.
+        let archive_path = ctx.fetched.path.clone();
+        let install_root = ctx.install_root.to_path_buf();
+        let strip_components = spec.strip_components as usize;
+        let limits = self.limits.clone();
+        let (files, directories) = tokio::task::spawn_blocking(move || {
+            extract(
+                &archive_path,
+                &destination,
+                &install_root,
+                strip_components,
+                &limits,
+            )
+        })
+        .await
+        .map_err(|error| Error::Archive(format!("tar.gz extraction task failed: {error}")))??;
 
         Ok(InstalledArtifact {
             artifact_id: ctx.artifact.id.clone(),
