@@ -41,6 +41,11 @@ impl BlockingSession {
             .block_on(self.session.upgrade_with(plan, strategy))
     }
 
+    /// Runs several install plans concurrently, preserving input order.
+    pub fn install_many(&self, plans: Vec<InstallPlan>) -> Vec<Result<Outcome>> {
+        self.runtime.block_on(self.session.install_many(plans))
+    }
+
     /// Runs one install plan, suspending for elevation when required.
     pub fn install_with_elevation(&self, plan: InstallPlan) -> Result<InstallOutcome> {
         self.runtime
@@ -72,6 +77,24 @@ impl BlockingSession {
     pub fn uninstall_with_elevation(&self, install_id: &str) -> Result<ElevationUninstallOutcome> {
         self.runtime
             .block_on(self.session.uninstall_with_elevation(install_id))
+    }
+
+    /// Resumes a crashed install from its journal.
+    pub fn resume_recovery(&self, plan: InstallPlan, install_id: &str) -> Result<InstallOutcome> {
+        self.runtime
+            .block_on(self.session.resume_recovery(plan, install_id))
+    }
+
+    /// Rolls back a crashed install, deleting files whose hashes still match.
+    pub fn rollback_recovery(&self, install_id: &str) -> Result<RollbackReport> {
+        self.runtime
+            .block_on(self.session.rollback_recovery(install_id))
+    }
+
+    /// Clears a crashed install's journal without touching installed files.
+    pub fn abandon_recovery(&self, install_id: &str) -> Result<()> {
+        self.runtime
+            .block_on(self.session.abandon_recovery(install_id))
     }
 
     /// Resumes a suspended uninstall after its envelope was executed.
