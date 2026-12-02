@@ -596,3 +596,7 @@ Not yet implemented (reserved or rejected):
   `Error::Elevation`.
 - Persistent environment is User-scope only.
 - Vendor uninstall descriptors exist for MSI and Machine deb/rpm only.
+- No separate staging directory: installers write into the install root, and the journal makes
+  partial work recoverable.
+- No automatic rollback after an install-phase failure: the job leaves its journal and the caller
+  chooses resume, rollback, or abandon.

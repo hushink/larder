@@ -554,3 +554,5 @@ artifact 的文件/目录与当时的哈希。v1 journal 加载后这些字段�
 - `upgrade` 不会为提权挂起；需要特权安装动作的计划会以 `Error::Elevation` 失败。
 - 持久环境仅支持 User scope。
 - vendor 卸载描述符仅覆盖 MSI 与 Machine deb/rpm。
+- 没有独立的 staging 目录：安装器直接写入安装根，journal 保证部分工作的可恢复性。
+- 安装阶段失败后不会自动回滚：Job 保留 journal，由调用方选择 resume、rollback 或 abandon。
