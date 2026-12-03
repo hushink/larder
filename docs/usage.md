@@ -170,7 +170,7 @@ requires a private root.
 
 | Builder method | Required for | Purpose |
 |---|---|---|
-| `fetcher(Arc<dyn Fetcher>)` | install | Downloads artifacts (`larder-shaul`, `LocalFetcher` for `file://` sources with `allow_insecure_transport`, or custom). |
+| `fetcher(Arc<dyn Fetcher>)` | install | Downloads artifacts (`larder-shaul`, `LocalFetcher` for `file://` sources with `allow_insecure_transport`, a custom fetcher, or `CachingFetcher` with the `cache` feature). |
 | `work_dir(path)` | install | Staging directory. |
 | `installer(Arc<dyn Installer>)` | install | Register a kind. Register every kind used by manifests. |
 | `installer_factory(Arc<dyn InstallerFactory>)` | optional | Fallback when no registered installer matches a spec. |
@@ -197,6 +197,25 @@ requires a private root.
 | `strip_quarantine(bool)` | optional | Remove `com.apple.quarantine` from `macos.dmg` installs (default: keep). |
 
 `install` requires `fetcher` and `work_dir`; missing components produce `Error::Configuration`.
+
+### 4.1 Download cache (feature `cache`)
+
+`CachingFetcher` wraps any fetcher with a content-addressed cache:
+
+```rust
+let cached = Arc::new(CachingFetcher::new(inner_fetcher, cache_dir));
+let session = Session::builder()
+    .fetcher(cached)
+    .work_dir(work_dir)
+    .build()?;
+```
+
+- The key is `verify.sha256`; entries are re-verified (hash and declared size) on every hit.
+- Only fetched data that matches the declared hash and size is stored; cache write failures fall
+  back to the wrapped fetcher and never fail the job.
+- Invalid hashes bypass the cache entirely; no unvalidated input becomes a cache path.
+- Cache hits report the final size through the `ProgressSink`.
+- The directory is host-provided and is not pruned automatically.
 `install_with_elevation` has the same requirements.
 
 ## 5. Installing

@@ -42,6 +42,8 @@ Read this in [简体中文](README.zh-CN.md).
   crashed job without guessing.
 - **Durable state** — receipts with a per-root index and optional HMAC, plus cross-process
   advisory root locks.
+- **Optional download cache** — `CachingFetcher` reuses downloads by SHA-256 and re-verifies every
+  hit (feature `cache`).
 - **Job handles** — `Session::start` returns a `JobHandle` with per-job cancellation and the
   install id.
 - **Staged archives** — zip, tar, and 7z installs unpack into `<install_root>/.larder-staging`,

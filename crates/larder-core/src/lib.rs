@@ -5,6 +5,8 @@
 #![forbid(unsafe_code)]
 
 mod builder;
+#[cfg(feature = "cache")]
+mod cache;
 mod clock;
 mod elevation;
 mod engine;
@@ -26,6 +28,8 @@ mod telemetry;
 mod user_data;
 
 pub use builder::{ArtifactBuilder, ManifestBuilder, SoftwareBuilder};
+#[cfg(feature = "cache")]
+pub use cache::CachingFetcher;
 pub use clock::{Clock, SystemClock};
 pub use elevation::{
     ElevationAction, ElevationActionExecutor, ElevationEnvelope, ElevationPlan, ElevationResult,
