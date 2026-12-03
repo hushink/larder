@@ -161,6 +161,9 @@ pub enum OnUninstall {
 }
 
 /// The installer used for an artifact, tagged by `kind`.
+///
+/// New installer kinds are added as variants; match with a wildcard arm.
+#[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind")]
 pub enum InstallerSpec {
