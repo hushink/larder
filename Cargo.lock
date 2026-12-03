@@ -958,7 +958,7 @@ dependencies = [
 
 [[package]]
 name = "larder"
-version = "0.5.2"
+version = "0.6.0"
 dependencies = [
  "async-trait",
  "larder-core",
@@ -972,7 +972,7 @@ dependencies = [
 
 [[package]]
 name = "larder-blocking"
-version = "0.5.2"
+version = "0.6.0"
 dependencies = [
  "async-trait",
  "larder",
@@ -982,7 +982,7 @@ dependencies = [
 
 [[package]]
 name = "larder-core"
-version = "0.5.2"
+version = "0.6.0"
 dependencies = [
  "async-trait",
  "hmac 0.13.0",
@@ -1003,7 +1003,7 @@ dependencies = [
 
 [[package]]
 name = "larder-installers"
-version = "0.5.2"
+version = "0.6.0"
 dependencies = [
  "async-trait",
  "flate2",
@@ -1019,7 +1019,7 @@ dependencies = [
 
 [[package]]
 name = "larder-platform"
-version = "0.5.2"
+version = "0.6.0"
 dependencies = [
  "async-trait",
  "larder-core",
@@ -1033,7 +1033,7 @@ dependencies = [
 
 [[package]]
 name = "larder-shaul"
-version = "0.5.2"
+version = "0.6.0"
 dependencies = [
  "async-trait",
  "larder",
@@ -1044,7 +1044,7 @@ dependencies = [
 
 [[package]]
 name = "larder-sources"
-version = "0.5.2"
+version = "0.6.0"
 dependencies = [
  "async-trait",
  "larder",
@@ -1056,7 +1056,7 @@ dependencies = [
 
 [[package]]
 name = "larder-testkit"
-version = "0.5.2"
+version = "0.6.0"
 dependencies = [
  "async-trait",
  "larder",
