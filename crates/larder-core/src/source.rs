@@ -14,6 +14,13 @@ pub struct SourceCtx<'a> {
     pub artifact: &'a Artifact,
 }
 
+impl<'a> SourceCtx<'a> {
+    /// Creates a context, for example when testing a [`Source`] implementation.
+    pub fn new(software: &'a Software, artifact: &'a Artifact) -> Self {
+        Self { software, artifact }
+    }
+}
+
 /// Resolves an artifact's download locations before the fetcher runs.
 ///
 /// Sources are tried in registration order and the first `Some` wins. When

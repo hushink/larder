@@ -45,7 +45,8 @@ Read this in [简体中文](README.zh-CN.md).
 - **Optional download cache** — `CachingFetcher` reuses downloads by SHA-256 and re-verifies every
   hit (feature `cache`).
 - **Pluggable artifact sources** — `Source` implementations rewrite download locations before the
-  fetch, in registration order (feature `sources`).
+  fetch, in registration order (feature `sources`); `larder-sources` adds a built-in GitHub
+  Releases resolver.
 - **Job handles** — `Session::start` returns a `JobHandle` with per-job cancellation and the
   install id.
 - **Staged archives** — zip, tar, and 7z installs unpack into `<install_root>/.larder-staging`,
@@ -66,6 +67,7 @@ Read this in [简体中文](README.zh-CN.md).
 | [`larder-installers`](crates/larder-installers/README.md) | Built-in installers. |
 | [`larder-platform`](crates/larder-platform/README.md) | OS adapters: default roots, environment stores, process runner, elevation executor, known folders, Restart Manager. |
 | [`larder-shaul`](crates/larder-shaul/README.md) | Optional download `Fetcher` backed by [shaul](https://crates.io/crates/shaul). |
+| [`larder-sources`](crates/larder-sources/README.md) | Optional built-in `Source` implementations (GitHub Releases). |
 | [`larder-testkit`](crates/larder-testkit/README.md) | Test fakes: `FakeFetcher`, `RecordingSink`, `ScriptedApproval`, `RecordingInstaller`, `FixedConflictResolver`. |
 | [`larder-blocking`](crates/larder-blocking/README.md) | Blocking facade over a dedicated tokio runtime. |
 

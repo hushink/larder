@@ -228,7 +228,30 @@ let session = Session::builder()
   （默认 HTTPS，除非 `allow_insecure_transport(true)`）。
 - source 错误按 fetch 失败处理：必需 artifact 使作业失败，`optional` artifact 降级为警告。
 - `SourceCtx` 提供所属 software 与正在解析的 artifact。
-`install_with_elevation` 要求相同。
+
+#### GitHub Releases
+
+`larder-sources` 提供内置实现：
+
+```rust
+use larder_sources::GitHubReleaseSource;
+
+let github = GitHubReleaseSource::new("owner", "repo", "demo-{version}.zip")?;
+let session = Session::builder()
+    .fetcher(fetcher)
+    .source(Arc::new(github))
+    .work_dir(work_dir)
+    .build()?;
+```
+
+- tag 默认 `v{version}`；可用 `tag_template` 修改。
+- tag 与 asset 模板支持 `{version}`、`{software}`、`{artifact}`。
+- release 不存在时返回 `None`，由下一个 source 或 manifest source 决定；release 存在但缺少
+  预期 asset 时返回 `Error::Source`。
+- 公开仓库无需 token；`HttpGitHubApi::new().token(...)` 用于认证元数据请求，资源仍从公开的
+  `browser_download_url` 下载。
+- `GitHubReleaseSource::with_api` 可注入自定义 `GitHubReleaseApi`，用于代理、GitHub Enterprise
+  或测试。
 
 ## 5. 安装
 

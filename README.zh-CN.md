@@ -38,7 +38,8 @@ Read this in [English](README.md).
   Job，无需猜测。
 - **持久状态** —— 回执、每 root 索引与可选 HMAC，以及跨进程 advisory root 锁。
 - **可选下载缓存** —— `CachingFetcher` 按 SHA-256 复用下载，每次命中都重新校验（`cache` feature）。
-- **可插拔来源解析** —— `Source` 在 fetch 前按注册顺序改写下载位置（`sources` feature）。
+- **可插拔来源解析** —— `Source` 在 fetch 前按注册顺序改写下载位置（`sources` feature）；
+  `larder-sources` 提供内置 GitHub Releases 解析器。
 - **Job 句柄** —— `Session::start` 返回 `JobHandle`，支持 per-job 取消并携带 install id。
 - **归档 staging** —— zip、tar 与 7z 先解压到 `<install_root>/.larder-staging`，journal 记录该根，
   所有条目通过检查后才移入目标。
@@ -57,6 +58,7 @@ Read this in [English](README.md).
 | [`larder-installers`](crates/larder-installers/README.zh-CN.md) | 内置安装器。 |
 | [`larder-platform`](crates/larder-platform/README.zh-CN.md) | OS 适配：默认根、环境存储、进程运行器、提权执行器、已知文件夹、Restart Manager。 |
 | [`larder-shaul`](crates/larder-shaul/README.zh-CN.md) | 基于 [shaul](https://crates.io/crates/shaul) 的可选下载 `Fetcher`。 |
+| [`larder-sources`](crates/larder-sources/README.zh-CN.md) | 可选的内置 `Source` 实现（GitHub Releases）。 |
 | [`larder-testkit`](crates/larder-testkit/README.zh-CN.md) | 测试 fakes：`FakeFetcher`、`RecordingSink`、`ScriptedApproval`、`RecordingInstaller`、`FixedConflictResolver`。 |
 | [`larder-blocking`](crates/larder-blocking/README.zh-CN.md) | 基于独立 tokio runtime 的同步 facade。 |
 
