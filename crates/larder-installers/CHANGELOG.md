@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0](https://github.com/hushink/larder/compare/larder-installers-v0.3.2...larder-installers-v0.4.0) - 2026-12-03
+
+### Added
+
+- *(installers)* add optional 7z archive installer
+
+### Fixed
+
+- *(installers)* use maintained sevenz-rust2 for 7z extraction
+
 ## [0.3.0](https://github.com/hushink/larder/compare/larder-installers-v0.2.0...larder-installers-v0.3.0) - 2026-12-02
 
 ### Other
