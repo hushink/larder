@@ -6,7 +6,7 @@ use async_trait::async_trait;
 use larder_core::{
     Error, InstallCtx, InstalledArtifact, InstalledFile, Installer, InstallerSpec, Result,
 };
-use sevenz_rust::{Password, SevenZArchiveEntry, SevenZReader};
+use sevenz_rust2::{ArchiveEntry, ArchiveReader, Password};
 
 use crate::ArchiveLimits;
 use crate::tar_gz::create_tracked;
@@ -82,7 +82,7 @@ fn extract(
     strip_components: usize,
     limits: &ArchiveLimits,
 ) -> Result<(Vec<PathBuf>, Vec<PathBuf>)> {
-    let mut reader = SevenZReader::open(archive_path, Password::empty()).map_err(archive_error)?;
+    let mut reader = ArchiveReader::open(archive_path, Password::empty()).map_err(archive_error)?;
     check_limits(archive_path, reader.archive(), limits)?;
 
     let mut files = BTreeSet::new();
@@ -103,8 +103,8 @@ fn extract(
             Ok(()) => Ok(true),
             Err(error) => {
                 failure = Some(error);
-                Err(sevenz_rust::Error::other(
-                    "larder stopped the 7z extraction",
+                Err(sevenz_rust2::Error::Other(
+                    "larder stopped the 7z extraction".into(),
                 ))
             }
         }
@@ -121,7 +121,7 @@ fn extract(
 }
 
 fn extract_entry(
-    entry: &SevenZArchiveEntry,
+    entry: &ArchiveEntry,
     reader: &mut dyn Read,
     destination: &Path,
     install_root: &Path,
@@ -188,7 +188,7 @@ fn drain(reader: &mut dyn Read, size: u64) -> Result<()> {
 
 fn check_limits(
     archive_path: &Path,
-    archive: &sevenz_rust::Archive,
+    archive: &sevenz_rust2::Archive,
     limits: &ArchiveLimits,
 ) -> Result<()> {
     let count = archive.files.len() as u64;
@@ -343,7 +343,7 @@ fn is_windows_reserved(part: &str) -> bool {
         && bytes[3] != b'0'
 }
 
-fn is_symlink(entry: &SevenZArchiveEntry) -> bool {
+fn is_symlink(entry: &ArchiveEntry) -> bool {
     const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
 
     if entry.windows_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
@@ -362,6 +362,6 @@ fn is_symlink(entry: &SevenZArchiveEntry) -> bool {
     false
 }
 
-fn archive_error(error: sevenz_rust::Error) -> Error {
+fn archive_error(error: sevenz_rust2::Error) -> Error {
     Error::Archive(error.to_string())
 }

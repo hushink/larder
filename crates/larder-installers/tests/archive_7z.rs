@@ -6,7 +6,7 @@ use larder_core::{
     Error, FetchedArtifact, InstallCtx, InstalledArtifact, Installer, Manifest, Scope,
 };
 use larder_installers::{Archive7zInstaller, ArchiveLimits};
-use sevenz_rust::{SevenZArchiveEntry, SevenZWriter};
+use sevenz_rust2::{ArchiveEntry, ArchiveWriter};
 
 const TEMPLATE: &str = r#"
 schema_version = 1
@@ -31,10 +31,10 @@ fn manifest(installer: &str) -> Manifest {
 }
 
 fn write_7z(path: &Path, entries: &[(&str, &[u8])]) {
-    let mut writer = SevenZWriter::create(path).expect("create 7z");
+    let mut writer = ArchiveWriter::create(path).expect("create 7z");
 
     for (name, contents) in entries {
-        let mut entry = SevenZArchiveEntry::new();
+        let mut entry = ArchiveEntry::new();
         entry.name = (*name).to_owned();
         writer
             .push_archive_entry(entry, Some(std::io::Cursor::new(contents.to_vec())))
@@ -213,8 +213,8 @@ async fn zero_length_files_are_installed() {
     let install_root = install_root_fixture(base.path());
     let archive = base.path().join("empty.7z");
 
-    let mut writer = SevenZWriter::create(&archive).expect("create 7z");
-    let mut entry = SevenZArchiveEntry::new();
+    let mut writer = ArchiveWriter::create(&archive).expect("create 7z");
+    let mut entry = ArchiveEntry::new();
     entry.name = "empty.txt".to_owned();
     writer
         .push_archive_entry(entry, Some(std::io::Cursor::new(Vec::<u8>::new())))
@@ -240,9 +240,10 @@ async fn rejects_anti_items() {
     let install_root = install_root_fixture(base.path());
     let archive = base.path().join("anti.7z");
 
-    let mut writer = SevenZWriter::create(&archive).expect("create 7z");
-    let mut entry = SevenZArchiveEntry::new();
+    let mut writer = ArchiveWriter::create(&archive).expect("create 7z");
+    let mut entry = ArchiveEntry::new();
     entry.name = "deleted.txt".to_owned();
+    entry.is_anti_item = true;
     writer
         .push_archive_entry::<std::io::Empty>(entry, None)
         .expect("push entry");

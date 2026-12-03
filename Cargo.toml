@@ -21,7 +21,7 @@ sha2 = "0.11"
 tracing = "0.1"
 tar = "0.4"
 zip = "9"
-sevenz-rust = { version = "0.6.1", default-features = false }
+sevenz-rust2 = { version = "0.27.0", default-features = false }
 tokio = { version = "1", features = ["macros", "rt", "sync", "process", "io-util", "time", "fs", "net"] }
 tokio-util = { version = "0.7", features = ["rt"] }
 tempfile = "3"
