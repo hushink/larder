@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0](https://github.com/hushink/larder/compare/larder-testkit-v0.5.2...larder-testkit-v0.6.0) - 2026-12-03
+
+### Other
+
+- *(deps)* update shaul to 3.0.1
+
 ## [0.3.0](https://github.com/hushink/larder/compare/larder-testkit-v0.2.0...larder-testkit-v0.3.0) - 2026-12-02
 
 ### Other
