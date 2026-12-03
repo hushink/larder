@@ -43,6 +43,7 @@ jobs:
       - run: cargo clippy --locked -p larder-core --all-targets --features cache -- -D warnings
       - run: cargo test --locked -p larder-core --features sources
       - run: cargo clippy --locked -p larder-core --all-targets --features sources -- -D warnings
+      - run: cargo check --locked -p larder-sources --no-default-features
       - run: cargo test --locked -p larder-installers --features sevenz
       - run: cargo clippy --locked -p larder-installers --all-targets --features sevenz -- -D warnings
       - run: cargo check --locked -p larder --no-default-features

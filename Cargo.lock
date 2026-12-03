@@ -1010,6 +1010,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "larder-sources"
+version = "0.5.1"
+dependencies = [
+ "async-trait",
+ "larder",
+ "reqwest",
+ "serde",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "larder-testkit"
 version = "0.5.1"
 dependencies = [
@@ -1412,6 +1424,8 @@ dependencies = [
  "rustls",
  "rustls-pki-types",
  "rustls-platform-verifier",
+ "serde",
+ "serde_json",
  "sync_wrapper",
  "tokio",
  "tokio-rustls",

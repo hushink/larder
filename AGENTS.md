@@ -19,7 +19,7 @@ Larder 是一个跨平台（Windows / Linux / macOS）、无 UI 的 Rust 安装/
 - 不静默提权、不静默改系统环境。
 - 不用 `setx` 改 PATH。
 - 不删除无法证明属于本次安装的目录。
-- v1 不做：快捷方式/服务内建动作、共享组件模型、跨 Software 依赖解析、GitLab/S3 源、脚本安装器（默认禁用）。
+- v1 不做：快捷方式/服务内建动作、共享组件模型、跨 Software 依赖解析、GitLab/S3 源、脚本安装器（默认禁用）。GitHub Releases 由可选 `larder-sources` crate 提供。
 - 不做 `koanf` 配置分层：manifest 签名覆盖原始字节，合并分层配置会改变字节并破坏验签；宿主应在调用库之前完成配置合成。
 
 ## 2. 仓库与命令
@@ -34,6 +34,7 @@ Larder 是一个跨平台（Windows / Linux / macOS）、无 UI 的 Rust 安装/
 | `larder-installers` | 内置安装器（archive/msi/exe/pkg/dmg/deb/rpm/appimage） | forbid |
 | `larder-platform` | OS 适配：注册表、launchd/environment.d、进程树、Restart Manager、锁、提权执行器 | 仅此 crate 允许，`deny(unsafe_op_in_unsafe_fn)` |
 | `larder-shaul` | 基于 shaul 的下载 `Fetcher`；独立可选 crate，不被门面默认依赖 | forbid |
+| `larder-sources` | 内置 `Source` 实现（GitHub Releases）；独立可选 crate，不被门面默认依赖 | forbid |
 | `larder-testkit` | FakeFetcher/FakeInstaller/RecordingSink/ScriptedApproval/fixture | forbid |
 | `larder-blocking` | 同步门面 | forbid |
 
@@ -75,7 +76,8 @@ handoff 只存旧回执 id，恢复时重新校验活动版本）、批量升级
 `cache` 可选 feature 的 `CachingFetcher`（按 `verify.sha256` 复用下载，命中时重新校验 hash/size，
 只缓存校验通过的数据，缓存失败回退到内层 fetcher）、`sources` 可选 feature 的 `Source` /
 `SourceCtx`（按注册顺序解析 artifact 下载位置，首个 `Some` 生效，全部 `None` 时回退 manifest
-`source`；解析结果同样受 HTTPS 策略约束）、
+`source`；解析结果同样受 HTTPS 策略约束）、`larder-sources` 的 GitHub Releases `Source`
+（tag/asset 模板、可选 token 认证元数据请求、缺失 release 回退、缺失 asset 报错）、
 `Session::start` 的 `JobId` / `JobHandle` 与 per-job 取消（会话级取消仍传播到所有作业）、
 `install_many_with_elevation`（批量安装中逐项挂起提权）、完整阶段事件
 （`Staging` / `VerifyInstall` / `Committing` / `Cleanup` / `Uninstalling`）、
@@ -113,7 +115,7 @@ staging 根；成功清理，失败保留，rollback/abandon 清理）、`tracin
 - `larder-core` 不依赖任何 OS crate，也不依赖 `larder-platform` / `larder-installers`。
 - `larder-platform` 只依赖 `larder-core` 的公共类型。
 - `larder-installers` 依赖 `larder-core` 与 `larder-platform`。
-- `larder` 依赖 core/installers/platform 并按 feature 组合；`larder-blocking` 与 `larder-shaul` 只依赖 `larder`；`larder` 不反向依赖它们。
+- `larder` 依赖 core/installers/platform 并按 feature 组合；`larder-blocking`、`larder-shaul` 与 `larder-sources` 只依赖 `larder`；`larder` 不反向依赖它们。
 - 禁止循环依赖；禁止在 `larder-core` 中 `cfg(target_os)` 分支。
 
 ## 6. 核心 trait（全部 public，可替换）
@@ -323,6 +325,10 @@ on_uninstall = "keep"              # keep | ask | delete（delete 需审批）
   `SessionBuilder::source`；解析按注册顺序进行，首个 `Some` 生效，全部 `None` 时使用 manifest
   `source`。解析结果必须至少包含一个 URL，并重新经过 HTTPS 策略校验；解析失败按 fetch 失败处理
   （`optional` 可降级为警告）。
+- `larder-sources` 为独立可选 crate（不被 `larder` 默认依赖），默认启用 `github` feature：
+  提供 `GitHubReleaseSource`，tag 默认 `v{version}`，tag/asset 模板支持 `{version}` /
+  `{software}` / `{artifact}`；缺失 release 返回 `None`，缺失 asset 返回 `Error::Source`；
+  仅支持公开资源下载，token 只用于 GitHub API 元数据请求。
 - `koanf` 与 `scripts` 明确不做，不声明空 feature；`scripts` 属于 v1 排除，`koanf` 与
   “manifest 签名覆盖原始字节”的验签模型冲突，宿主应在调用库之前完成配置合成。
 - `larder` 是唯一对外入口；`larder-blocking` 提供同步门面。

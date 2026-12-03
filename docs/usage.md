@@ -236,7 +236,30 @@ let session = Session::builder()
 - A source error is a fetch failure: required artifacts fail the job, `optional` artifacts degrade
   to a warning.
 - `SourceCtx` exposes the owning software and the artifact being resolved.
-`install_with_elevation` has the same requirements.
+
+#### GitHub releases
+
+`larder-sources` provides a built-in implementation:
+
+```rust
+use larder_sources::GitHubReleaseSource;
+
+let github = GitHubReleaseSource::new("owner", "repo", "demo-{version}.zip")?;
+let session = Session::builder()
+    .fetcher(fetcher)
+    .source(Arc::new(github))
+    .work_dir(work_dir)
+    .build()?;
+```
+
+- The tag defaults to `v{version}`; change it with `tag_template`.
+- Tag and asset templates support `{version}`, `{software}`, and `{artifact}`.
+- A missing release returns `None` so the next source or manifest source decides; a release that
+  exists without the expected asset returns `Error::Source`.
+- Public repositories need no token. `HttpGitHubApi::new().token(...)` authenticates metadata
+  requests; assets are downloaded from their public `browser_download_url`.
+- `GitHubReleaseSource::with_api` accepts a custom `GitHubReleaseApi` for proxies, GitHub
+  Enterprise, or tests.
 
 ## 5. Installing
 
