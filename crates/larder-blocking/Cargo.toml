@@ -12,6 +12,7 @@ readme = "README.md"
 [features]
 cache = ["larder/cache"]
 sevenz = ["larder/sevenz"]
+sources = ["larder/sources"]
 tracing = ["larder/tracing"]
 
 [dependencies]

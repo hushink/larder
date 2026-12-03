@@ -209,6 +209,25 @@ let session = Session::builder()
 - 非法 hash 完全绕过缓存；未经验证的输入不会变成缓存路径。
 - 命中时通过 `ProgressSink` 报告最终大小。
 - 缓存目录由宿主提供，库不自动清理。
+
+### 4.2 来源解析（`sources` feature）
+
+`Source` 实现可以在 fetch 之前替换 artifact 的下载位置：
+
+```rust
+let session = Session::builder()
+    .fetcher(fetcher)
+    .source(Arc::new(MySource))
+    .work_dir(work_dir)
+    .build()?;
+```
+
+- 按注册顺序尝试；首个 `Some(SourceSpec)` 生效。
+- 所有 source 都返回 `None` 时，原样使用 manifest 的 `source`。
+- 解析结果必须至少包含一个 URL，并重新经过与 manifest 相同的传输策略
+  （默认 HTTPS，除非 `allow_insecure_transport(true)`）。
+- source 错误按 fetch 失败处理：必需 artifact 使作业失败，`optional` artifact 降级为警告。
+- `SourceCtx` 提供所属 software 与正在解析的 artifact。
 `install_with_elevation` 要求相同。
 
 ## 5. 安装

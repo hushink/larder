@@ -16,7 +16,8 @@ crate，也没有 `cfg(target_os)` 分支，因此可以在任何平台构建，
 - 可替换 seam：`Fetcher`、`Installer`、`InstallerFactory`、`ProcessRunner`、
   `Clock`、`ElevationExecutor`、`EventSink`、`Logger`、`Observer`、`RootPolicy`、
   `RootLock`、`EnvironmentStore`、`KnownFolders`。可选 `cache` feature 增加
-  `CachingFetcher`：按 SHA-256 校验的下载缓存，可包裹任意 fetcher。
+  `CachingFetcher`：按 SHA-256 校验的下载缓存，可包裹任意 fetcher。可选 `sources`
+  feature 增加 `Source` / `SourceCtx` 解析 seam，在每次 fetch 前调用。
 - `Logger` / `Observer` 是诊断 seam：结构化日志与 span（`started`/`finished`/`failed`），
   带 software/install/artifact id、耗时与错误摘要。默认均为 no-op；引擎从不绑定全局
   logger 或 tracing subscriber。
@@ -45,6 +46,7 @@ let session = Session::builder()
 | `cache` | 关闭 | `CachingFetcher`：按 SHA-256 校验的下载缓存。 |
 | `hmac` | 开启 | 回执与提权 envelope MAC。关闭时 MAC API 不编译，带 MAC 的数据被拒绝。 |
 | `shims` | 开启 | `expose` 的 shim 生成。关闭时非空 `expose` 使 `plan.validate()` 失败。 |
+| `sources` | 关闭 | 每次 fetch 前的 `Source` / `SourceCtx` 来源解析。 |
 | `tracing` | 关闭 | 宿主未配置诊断时注入 `TracingLogger` / `TracingObserver`。 |
 
 ## 文档

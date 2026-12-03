@@ -44,6 +44,8 @@ Read this in [简体中文](README.zh-CN.md).
   advisory root locks.
 - **Optional download cache** — `CachingFetcher` reuses downloads by SHA-256 and re-verifies every
   hit (feature `cache`).
+- **Pluggable artifact sources** — `Source` implementations rewrite download locations before the
+  fetch, in registration order (feature `sources`).
 - **Job handles** — `Session::start` returns a `JobHandle` with per-job cancellation and the
   install id.
 - **Staged archives** — zip, tar, and 7z installs unpack into `<install_root>/.larder-staging`,

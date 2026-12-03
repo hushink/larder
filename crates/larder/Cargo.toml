@@ -15,6 +15,7 @@ cache = ["larder-core/cache"]
 hmac = ["larder-core/hmac"]
 shims = ["larder-core/shims"]
 sevenz = ["larder-installers/sevenz"]
+sources = ["larder-core/sources"]
 tracing = ["larder-core/tracing"]
 
 [dependencies]

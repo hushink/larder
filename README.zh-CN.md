@@ -38,6 +38,7 @@ Read this in [English](README.md).
   Job，无需猜测。
 - **持久状态** —— 回执、每 root 索引与可选 HMAC，以及跨进程 advisory root 锁。
 - **可选下载缓存** —— `CachingFetcher` 按 SHA-256 复用下载，每次命中都重新校验（`cache` feature）。
+- **可插拔来源解析** —— `Source` 在 fetch 前按注册顺序改写下载位置（`sources` feature）。
 - **Job 句柄** —— `Session::start` 返回 `JobHandle`，支持 per-job 取消并携带 install id。
 - **归档 staging** —— zip、tar 与 7z 先解压到 `<install_root>/.larder-staging`，journal 记录该根，
   所有条目通过检查后才移入目标。
