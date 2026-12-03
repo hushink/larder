@@ -11,6 +11,7 @@ readme = "README.md"
 
 [features]
 default = ["hmac", "shims"]
+cache = []
 hmac = ["dep:hmac"]
 shims = []
 tracing = ["dep:tracing"]

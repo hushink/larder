@@ -164,7 +164,7 @@ verify = { sha256 = "…", minisign = "<detached signature text>" }
 
 | Builder 方法 | 何时需要 | 用途 |
 |---|---|---|
-| `fetcher(Arc<dyn Fetcher>)` | 安装 | 下载 artifact（`larder-shaul`、用于 `file://` 的 `LocalFetcher`（需 `allow_insecure_transport`）或自定义）。 |
+| `fetcher(Arc<dyn Fetcher>)` | 安装 | 下载 artifact（`larder-shaul`、用于 `file://` 的 `LocalFetcher`（需 `allow_insecure_transport`）、自定义，或启用 `cache` feature 后的 `CachingFetcher`）。 |
 | `work_dir(path)` | 安装 | staging 目录。 |
 | `installer(Arc<dyn Installer>)` | 安装 | 注册 kind；manifest 用到的 kind 都要注册。 |
 | `installer_factory(Arc<dyn InstallerFactory>)` | 可选 | 无匹配已注册安装器时兜底。 |
@@ -191,6 +191,24 @@ verify = { sha256 = "…", minisign = "<detached signature text>" }
 | `strip_quarantine(bool)` | 可选 | 剥除 `macos.dmg` 安装产物的 `com.apple.quarantine`（默认保留）。 |
 
 `install` 需要 `fetcher` 与 `work_dir`；缺少组件返回 `Error::Configuration`。
+
+### 4.1 下载缓存（`cache` feature）
+
+`CachingFetcher` 为任意 fetcher 增加内容寻址缓存：
+
+```rust
+let cached = Arc::new(CachingFetcher::new(inner_fetcher, cache_dir));
+let session = Session::builder()
+    .fetcher(cached)
+    .work_dir(work_dir)
+    .build()?;
+```
+
+- 键为 `verify.sha256`；每次命中都重新校验 hash 与声明的 size。
+- 只有 hash 与 size 都匹配的数据才会写入缓存；缓存写入失败回退到内层 fetcher，绝不让作业失败。
+- 非法 hash 完全绕过缓存；未经验证的输入不会变成缓存路径。
+- 命中时通过 `ProgressSink` 报告最终大小。
+- 缓存目录由宿主提供，库不自动清理。
 `install_with_elevation` 要求相同。
 
 ## 5. 安装

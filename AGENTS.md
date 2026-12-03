@@ -71,6 +71,8 @@ handoff 只存旧回执 id，恢复时重新校验活动版本）、批量升级
 `InstallPlan::with_scope`、同步门面的 `install_many` 与三种恢复 API、Scheduler 锁表清理、
 `install_many` 基于 `JoinSet`（调用方 drop 即中止）、归档解压 `spawn_blocking`、
 `LocalFetcher`（`file://`，需 `allow_insecure_transport`）、`ShaulFetcher` 可配置并行连接数、
+`cache` 可选 feature 的 `CachingFetcher`（按 `verify.sha256` 复用下载，命中时重新校验 hash/size，
+只缓存校验通过的数据，缓存失败回退到内层 fetcher）、
 `Session::start` 的 `JobId` / `JobHandle` 与 per-job 取消（会话级取消仍传播到所有作业）、
 `install_many_with_elevation`（批量安装中逐项挂起提权）、完整阶段事件
 （`Staging` / `VerifyInstall` / `Committing` / `Cleanup` / `Uninstalling`）、
@@ -86,7 +88,7 @@ staging 根；成功清理，失败保留，rollback/abandon 清理）、`tracin
 
 `sevenz` 为可选 feature（默认关闭）：启用后编译 `Archive7zInstaller`，关闭时不编译该类，
 使用 `archive.7z` 的作业由宿主自行注册安装器，否则返回 `Error::UnsupportedInstaller`。
-尚未实现：`sources`/`cache`/`scripts`/`koanf` 等 feature。
+尚未实现：`sources`/`scripts`/`koanf` 等 feature。
 
 ## 4. 领域模型（正交）
 
@@ -126,7 +128,7 @@ pub trait InstallerFactory: Send + Sync {
     fn from_spec(&self, spec: &InstallerSpec) -> Result<Arc<dyn Installer>, Error>;
 }
 
-#[async_trait] pub trait Fetcher: Send + Sync { /* LocalFetcher / ShaulFetcher */ }
+#[async_trait] pub trait Fetcher: Send + Sync { /* LocalFetcher / ShaulFetcher / CachingFetcher */ }
 pub trait EventSink: Send + Sync { fn emit(&self, event: Event); }
 #[async_trait] pub trait ApprovalBroker: Send + Sync { /* 全有或全无 */ }
 #[async_trait] pub trait ConflictResolver: Send + Sync { /* 逐项 Keep/Delete/Backup */ }
@@ -312,7 +314,9 @@ on_uninstall = "keep"              # keep | ask | delete（delete 需审批）
 - `sevenz` 为可选 feature（默认关闭）：`larder-installers` 启用后编译 `Archive7zInstaller`，
   `larder` / `larder-blocking` 透传该 feature；关闭时不声明空实现，`archive.7z` 由宿主自行注册，
   否则安全拒绝为 `Error::UnsupportedInstaller`。
-- 其余 feature（`sources`、`cache`、`scripts`、`koanf`）尚未实现，不声明空 feature。
+- `cache` 为可选 feature（默认关闭）：启用后导出 `CachingFetcher`，由宿主包裹任意 `Fetcher`；
+  缓存键为 `verify.sha256`，命中与写入前都校验 hash/size，缓存目录由宿主提供且不自动清理。
+- 其余 feature（`sources`、`koanf`、`scripts`）尚未实现，不声明空 feature；`scripts` 仍按 v1 排除。
 - `larder` 是唯一对外入口；`larder-blocking` 提供同步门面。
 
 ## 18. 实现期默认值（非设计决策，若有异议可改）
