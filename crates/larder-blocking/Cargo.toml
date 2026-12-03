@@ -13,7 +13,7 @@ readme = "README.md"
 tracing = ["larder/tracing"]
 
 [dependencies]
-larder = { path = "../larder", version = "0.3.0" }
+larder = { path = "../larder", version = "0.3.1" }
 tokio.workspace = true
 
 [dev-dependencies]
