@@ -216,6 +216,26 @@ let session = Session::builder()
 - Invalid hashes bypass the cache entirely; no unvalidated input becomes a cache path.
 - Cache hits report the final size through the `ProgressSink`.
 - The directory is host-provided and is not pruned automatically.
+
+### 4.2 Source resolution (feature `sources`)
+
+`Source` implementations can replace an artifact's download locations before the fetch runs:
+
+```rust
+let session = Session::builder()
+    .fetcher(fetcher)
+    .source(Arc::new(MySource))
+    .work_dir(work_dir)
+    .build()?;
+```
+
+- Sources are tried in registration order; the first `Some(SourceSpec)` wins.
+- When every source returns `None`, the manifest `source` is used unchanged.
+- A resolved spec must contain at least one URL, and its URLs go through the same transport policy
+  as the manifest (HTTPS unless `allow_insecure_transport(true)`).
+- A source error is a fetch failure: required artifacts fail the job, `optional` artifacts degrade
+  to a warning.
+- `SourceCtx` exposes the owning software and the artifact being resolved.
 `install_with_elevation` has the same requirements.
 
 ## 5. Installing

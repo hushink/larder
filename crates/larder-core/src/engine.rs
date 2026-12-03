@@ -1,3 +1,5 @@
+#[cfg(feature = "sources")]
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::path::{Component, Path, PathBuf};
@@ -15,7 +17,7 @@ use crate::elevation::{ElevationAction, ElevationEnvelope, ElevationPlan, Elevat
 use crate::environment::{EnvironmentPlan, EnvironmentStore};
 use crate::folders::KnownFolders;
 use crate::hash::sha256_file;
-use crate::manifest::{Artifact, InstallerSpec, OnUninstall, Software};
+use crate::manifest::{Artifact, InstallerSpec, OnUninstall, Software, SourceSpec};
 use crate::model::Scope;
 use crate::plan::{InstallPlan, is_unsafe_relative_path};
 use crate::receipt::{
@@ -26,6 +28,8 @@ use crate::receipt::{
 };
 use crate::risk::{RiskItem, RiskKind, RiskLevel, RiskPolicy};
 use crate::root::{RootLock, RootLockGuard, RootPolicy};
+#[cfg(feature = "sources")]
+use crate::source::{Source, SourceCtx};
 use crate::telemetry::{LogLevel, LogRecord, Logger, Observation, ObservationPhase, Observer};
 use crate::user_data::{UserDataBroker, UserDataDecision};
 use crate::{Error, Result};
@@ -658,6 +662,8 @@ pub enum UpgradeStrategy {
 #[derive(Default)]
 pub struct SessionBuilder {
     fetcher: Option<Arc<dyn Fetcher>>,
+    #[cfg(feature = "sources")]
+    sources: Vec<Arc<dyn Source>>,
     installers: Vec<Arc<dyn Installer>>,
     installer_factory: Option<Arc<dyn InstallerFactory>>,
     event_sink: Option<Arc<dyn EventSink>>,
@@ -696,6 +702,13 @@ impl SessionBuilder {
 
     pub fn installer(mut self, installer: Arc<dyn Installer>) -> Self {
         self.installers.push(installer);
+        self
+    }
+
+    /// Registers a source resolver; sources are tried in registration order.
+    #[cfg(feature = "sources")]
+    pub fn source(mut self, source: Arc<dyn Source>) -> Self {
+        self.sources.push(source);
         self
     }
 
@@ -869,6 +882,8 @@ impl SessionBuilder {
             .max(1);
         Ok(Session {
             fetcher: self.fetcher,
+            #[cfg(feature = "sources")]
+            sources: self.sources,
             installers: self.installers,
             installer_factory: self.installer_factory,
             event_sink: self.event_sink,
@@ -906,6 +921,8 @@ impl SessionBuilder {
 #[derive(Clone)]
 pub struct Session {
     fetcher: Option<Arc<dyn Fetcher>>,
+    #[cfg(feature = "sources")]
+    sources: Vec<Arc<dyn Source>>,
     installers: Vec<Arc<dyn Installer>>,
     installer_factory: Option<Arc<dyn InstallerFactory>>,
     event_sink: Option<Arc<dyn EventSink>>,
@@ -1938,6 +1955,17 @@ impl Session {
                 events.emit(Phase::Cancelled, Some(&artifact.id));
                 return Err(Error::Cancelled);
             }
+
+            #[cfg(feature = "sources")]
+            let resolved_artifact = match self.resolve_source(artifact, software).await {
+                Ok(resolved) => resolved,
+                Err(error) => {
+                    skip_optional(artifact, error, &mut events, &mut warnings)?;
+                    continue;
+                }
+            };
+            #[cfg(feature = "sources")]
+            let artifact = resolved_artifact.as_ref();
 
             events.emit(Phase::Fetching, Some(&artifact.id));
             let fetch_started = self.clock.now();
@@ -3968,23 +3996,62 @@ impl Session {
         }
 
         for artifact in &plan.software().artifacts {
-            for url in artifact
-                .source
-                .url
-                .iter()
-                .chain(artifact.source.mirrors.iter())
-            {
-                if url.scheme() != "https" {
-                    return Err(Error::Source(format!(
-                        "artifact `{}` uses source scheme `{}`; only https is allowed unless insecure transport is enabled",
-                        artifact.id,
-                        url.scheme()
-                    )));
-                }
+            self.validate_source_spec(&artifact.id, &artifact.source)?;
+        }
+
+        Ok(())
+    }
+
+    /// Rejects one source whose URLs would use an insecure scheme.
+    fn validate_source_spec(&self, artifact_id: &str, source: &SourceSpec) -> Result<()> {
+        if self.allow_insecure_transport {
+            return Ok(());
+        }
+
+        for url in source.url.iter().chain(source.mirrors.iter()) {
+            if url.scheme() != "https" {
+                return Err(Error::Source(format!(
+                    "artifact `{artifact_id}` uses source scheme `{}`; only https is allowed unless insecure transport is enabled",
+                    url.scheme()
+                )));
             }
         }
 
         Ok(())
+    }
+
+    /// Resolves an artifact through the registered sources, falling back to the
+    /// manifest source when every source returns `None`.
+    #[cfg(feature = "sources")]
+    async fn resolve_source<'a>(
+        &self,
+        artifact: &'a Artifact,
+        software: &Software,
+    ) -> Result<Cow<'a, Artifact>> {
+        if self.sources.is_empty() {
+            return Ok(Cow::Borrowed(artifact));
+        }
+
+        let ctx = SourceCtx { software, artifact };
+        for source in &self.sources {
+            let Some(spec) = source.resolve(&ctx).await? else {
+                continue;
+            };
+
+            if spec.url.is_none() && spec.mirrors.is_empty() {
+                return Err(Error::Source(format!(
+                    "source resolved no download locations for artifact `{}`",
+                    artifact.id
+                )));
+            }
+            self.validate_source_spec(&artifact.id, &spec)?;
+
+            let mut resolved = artifact.clone();
+            resolved.source = spec;
+            return Ok(Cow::Owned(resolved));
+        }
+
+        Ok(Cow::Borrowed(artifact))
     }
 
     fn resolve_installers(

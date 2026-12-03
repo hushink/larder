@@ -20,7 +20,8 @@ network.
   `ProcessRunner`, `Clock`, `ElevationExecutor`, `EventSink`, `Logger`,
   `Observer`, `RootPolicy`, `RootLock`, `EnvironmentStore`, `KnownFolders`.
   The optional `cache` feature adds `CachingFetcher`, a verified SHA-256
-  download cache that wraps any fetcher.
+  download cache that wraps any fetcher. The optional `sources` feature adds
+  the `Source` / `SourceCtx` resolution seam consulted before each fetch.
 - `Logger` / `Observer` are diagnostic seams: structured logs and spans
   (`started`/`finished`/`failed`) with software/install/artifact ids, elapsed
   time, and error summaries. Both are no-op by default; the engine never binds
@@ -50,6 +51,7 @@ let session = Session::builder()
 | `cache` | no | `CachingFetcher`: verified SHA-256 download cache. |
 | `hmac` | yes | Receipt and elevation-envelope MAC. Without it the MAC APIs do not compile and MAC-protected data is rejected. |
 | `shims` | yes | Shim creation for `expose`. Without it non-empty `expose` fails `plan.validate()`. |
+| `sources` | no | `Source` / `SourceCtx` artifact source resolution before each fetch. |
 | `tracing` | no | Default `TracingLogger` / `TracingObserver` when the host does not configure diagnostics. |
 
 ## Documentation

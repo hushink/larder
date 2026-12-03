@@ -24,6 +24,8 @@ mod risk;
 mod root;
 mod signature;
 mod sinks;
+#[cfg(feature = "sources")]
+mod source;
 mod telemetry;
 mod user_data;
 
@@ -67,6 +69,8 @@ pub use receipt::{
 pub use risk::{RiskItem, RiskKind, RiskLevel, RiskPolicy};
 pub use root::{RootLock, RootLockGuard, RootPolicy};
 pub use sinks::{BlockingChannelSink, CallbackSink, ChannelSink};
+#[cfg(feature = "sources")]
+pub use source::{Source, SourceCtx};
 pub use telemetry::{
     LogLevel, LogRecord, Logger, NoopLogger, NoopObserver, Observation, ObservationPhase, Observer,
 };

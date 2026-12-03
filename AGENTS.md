@@ -72,7 +72,9 @@ handoff 只存旧回执 id，恢复时重新校验活动版本）、批量升级
 `install_many` 基于 `JoinSet`（调用方 drop 即中止）、归档解压 `spawn_blocking`、
 `LocalFetcher`（`file://`，需 `allow_insecure_transport`）、`ShaulFetcher` 可配置并行连接数、
 `cache` 可选 feature 的 `CachingFetcher`（按 `verify.sha256` 复用下载，命中时重新校验 hash/size，
-只缓存校验通过的数据，缓存失败回退到内层 fetcher）、
+只缓存校验通过的数据，缓存失败回退到内层 fetcher）、`sources` 可选 feature 的 `Source` /
+`SourceCtx`（按注册顺序解析 artifact 下载位置，首个 `Some` 生效，全部 `None` 时回退 manifest
+`source`；解析结果同样受 HTTPS 策略约束）、
 `Session::start` 的 `JobId` / `JobHandle` 与 per-job 取消（会话级取消仍传播到所有作业）、
 `install_many_with_elevation`（批量安装中逐项挂起提权）、完整阶段事件
 （`Staging` / `VerifyInstall` / `Committing` / `Cleanup` / `Uninstalling`）、
@@ -88,7 +90,7 @@ staging 根；成功清理，失败保留，rollback/abandon 清理）、`tracin
 
 `sevenz` 为可选 feature（默认关闭）：启用后编译 `Archive7zInstaller`，关闭时不编译该类，
 使用 `archive.7z` 的作业由宿主自行注册安装器，否则返回 `Error::UnsupportedInstaller`。
-尚未实现：`sources`/`scripts`/`koanf` 等 feature。
+尚未实现：`koanf`/`scripts` 等 feature。
 
 ## 4. 领域模型（正交）
 
@@ -316,7 +318,11 @@ on_uninstall = "keep"              # keep | ask | delete（delete 需审批）
   否则安全拒绝为 `Error::UnsupportedInstaller`。
 - `cache` 为可选 feature（默认关闭）：启用后导出 `CachingFetcher`，由宿主包裹任意 `Fetcher`；
   缓存键为 `verify.sha256`，命中与写入前都校验 hash/size，缓存目录由宿主提供且不自动清理。
-- 其余 feature（`sources`、`koanf`、`scripts`）尚未实现，不声明空 feature；`scripts` 仍按 v1 排除。
+- `sources` 为可选 feature（默认关闭）：启用后导出 `Source` / `SourceCtx` 与
+  `SessionBuilder::source`；解析按注册顺序进行，首个 `Some` 生效，全部 `None` 时使用 manifest
+  `source`。解析结果必须至少包含一个 URL，并重新经过 HTTPS 策略校验；解析失败按 fetch 失败处理
+  （`optional` 可降级为警告）。
+- 其余 feature（`koanf`、`scripts`）尚未实现，不声明空 feature；`scripts` 仍按 v1 排除。
 - `larder` 是唯一对外入口；`larder-blocking` 提供同步门面。
 
 ## 18. 实现期默认值（非设计决策，若有异议可改）
