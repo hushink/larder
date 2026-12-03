@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0](https://github.com/hushink/larder/compare/larder-blocking-v0.4.0...larder-blocking-v0.5.0) - 2026-12-03
+
+### Added
+
+- *(core)* add optional verified download cache
+
 ## [0.4.0](https://github.com/hushink/larder/compare/larder-blocking-v0.3.2...larder-blocking-v0.4.0) - 2026-12-03
 
 ### Added
