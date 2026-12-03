@@ -25,6 +25,19 @@ let session = Session::builder()
 `FetchRequest`, honors `source.mirrors`, and disables shaul's own extraction so
 the engine controls verification and staging.
 
+## Migrating from shaul 1.x
+
+`larder-shaul` re-exports `shaul`, so updating to shaul 3.x is a breaking change for hosts that use
+`larder_shaul::shaul` directly:
+
+- `Config` is `#[non_exhaustive]` and groups shared settings under `core` (field access still
+  dereferences); build it with `Config::builder()` instead of a struct literal.
+- The default sidecar directory is `~/.shaul/tasks`; set `state_dir` explicitly when embedding.
+- `Task`, `FileItem`, `TaskState`, `EventKind`, and related types are `#[non_exhaustive]`; add a
+  wildcard arm to exhaustive matches.
+- Default transfer concurrency increased; `TaskOptions::connections` still overrides it per task.
+- `ShaulFetcher`'s own methods are unchanged.
+
 ## Notes
 
 - Built against shaul 3.x. Set a sidecar directory explicitly with
