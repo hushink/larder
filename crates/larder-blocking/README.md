@@ -32,6 +32,8 @@ crate.
   (`install_with_elevation`, `resume_after_elevation`, `upgrade_with_elevation`,
   `resume_upgrade_after_elevation`, `uninstall_with_elevation`,
   `resume_uninstall_after_elevation`).
+- Batch installs and upgrades (`install_many`, `install_many_with_elevation`,
+  `upgrade_many`, `upgrade_many_with_elevation`) preserve input order.
 
 ## Documentation
 

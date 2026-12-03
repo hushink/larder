@@ -489,6 +489,9 @@ pub struct ElevationHandoff {
     elevated_artifacts: HashSet<String>,
     event_seq: u64,
     warnings: Vec<String>,
+    /// Keeps this job's journal out of orphan detection until the handoff is
+    /// resumed or dropped.
+    _active_job: ActiveJobGuard,
 }
 
 impl ElevationHandoff {
@@ -549,6 +552,31 @@ pub struct UpgradeOutcome {
     pub previous: Option<PreviousVersion>,
 }
 
+/// One entry in a batch upgrade.
+#[non_exhaustive]
+#[derive(Debug, Clone)]
+pub struct UpgradeRequest {
+    plan: InstallPlan,
+    strategy: UpgradeStrategy,
+}
+
+impl UpgradeRequest {
+    /// Creates a batch entry that upgrades `plan` with `strategy`.
+    pub fn new(plan: InstallPlan, strategy: UpgradeStrategy) -> Self {
+        Self { plan, strategy }
+    }
+
+    /// The plan to upgrade.
+    pub fn plan(&self) -> &InstallPlan {
+        &self.plan
+    }
+
+    /// The strategy used to retire the previous version.
+    pub fn strategy(&self) -> UpgradeStrategy {
+        self.strategy
+    }
+}
+
 /// The result of an upgrade that may suspend for elevation.
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug)]
@@ -588,6 +616,16 @@ impl UpgradeInstallHandoff {
     /// The receipt id of the version that was active before the upgrade.
     pub fn previous_receipt_id(&self) -> Option<&str> {
         self.previous_receipt_id.as_deref()
+    }
+
+    /// The version that was active before the upgrade.
+    pub fn previous_version(&self) -> Option<&str> {
+        self.previous_version.as_deref()
+    }
+
+    /// The strategy the resumed upgrade will use to retire the previous version.
+    pub fn strategy(&self) -> UpgradeStrategy {
+        self.strategy
     }
 }
 
@@ -844,6 +882,7 @@ impl SessionBuilder {
             clock: self.clock.unwrap_or_else(|| Arc::new(SystemClock)),
             work_dir: self.work_dir,
             scheduler: Arc::new(Scheduler::new(max_concurrency)),
+            active_jobs: Arc::new(std::sync::Mutex::new(HashSet::new())),
             elevation_ttl: self.elevation_ttl.unwrap_or(DEFAULT_ELEVATION_TTL),
             #[cfg(feature = "hmac")]
             elevation_mac_key: self.elevation_mac_key,
@@ -880,6 +919,9 @@ pub struct Session {
     clock: Arc<dyn Clock>,
     work_dir: Option<PathBuf>,
     scheduler: Arc<Scheduler>,
+    /// Install ids with a job still owned by this session (running or suspended
+    /// in a handoff). Their journals are not orphans.
+    active_jobs: Arc<std::sync::Mutex<HashSet<String>>>,
     elevation_ttl: Duration,
     #[cfg(feature = "hmac")]
     elevation_mac_key: Option<Vec<u8>>,
@@ -951,6 +993,66 @@ const DEFAULT_ELEVATION_TTL: Duration = Duration::from_secs(600);
 enum JobKind {
     Fresh,
     Upgrade,
+}
+
+/// Removes an install id from the session's in-flight set when the job or its
+/// handoff is dropped.
+#[derive(Debug)]
+struct ActiveJobGuard {
+    active: Arc<std::sync::Mutex<HashSet<String>>>,
+    install_id: String,
+}
+
+impl ActiveJobGuard {
+    fn register(active: Arc<std::sync::Mutex<HashSet<String>>>, install_id: String) -> Self {
+        active
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .insert(install_id.clone());
+        Self { active, install_id }
+    }
+}
+
+impl Drop for ActiveJobGuard {
+    fn drop(&mut self) {
+        self.active
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .remove(&self.install_id);
+    }
+}
+
+/// Collects the results of a batch of spawned jobs, preserving input order.
+///
+/// Dropping the future aborts every job still in flight.
+async fn collect_batch<T: Send + 'static>(
+    mut set: tokio::task::JoinSet<Result<T>>,
+    mut index_by_id: HashMap<tokio::task::Id, usize>,
+    count: usize,
+    job: &str,
+) -> Vec<Result<T>> {
+    let mut results: Vec<Option<Result<T>>> = (0..count).map(|_| None).collect();
+    while let Some(joined) = set.join_next_with_id().await {
+        match joined {
+            Ok((id, result)) => {
+                if let Some(index) = index_by_id.remove(&id) {
+                    results[index] = Some(result);
+                }
+            }
+            Err(error) => {
+                if let Some(index) = index_by_id.remove(&error.id()) {
+                    results[index] = Some(Err(Error::Internal(format!("{job} failed: {error}"))));
+                }
+            }
+        }
+    }
+
+    results
+        .into_iter()
+        .map(|result| {
+            result.unwrap_or_else(|| Err(Error::Internal(format!("{job} did not report a result"))))
+        })
+        .collect()
 }
 
 impl Session {
@@ -1314,6 +1416,54 @@ impl Session {
         }))
     }
 
+    /// Runs several upgrades concurrently, preserving input order in the results.
+    ///
+    /// Every job passes through the same scheduler as [`Session::upgrade_with`].
+    /// A failure in one plan does not cancel the others.
+    pub async fn upgrade_many(&self, upgrades: Vec<UpgradeRequest>) -> Vec<Result<UpgradeOutcome>> {
+        let count = upgrades.len();
+        let mut set = tokio::task::JoinSet::new();
+        let mut index_by_id = HashMap::with_capacity(count);
+
+        for (index, request) in upgrades.into_iter().enumerate() {
+            let session = self.clone();
+            let id = set
+                .spawn(async move { session.upgrade_with(request.plan, request.strategy).await })
+                .id();
+            index_by_id.insert(id, index);
+        }
+
+        collect_batch(set, index_by_id, count, "upgrade job").await
+    }
+
+    /// Runs several upgrades concurrently, suspending each plan that needs
+    /// elevation instead of failing it.
+    ///
+    /// The caller executes each handoff and resumes it through
+    /// [`Session::resume_upgrade_after_elevation`].
+    pub async fn upgrade_many_with_elevation(
+        &self,
+        upgrades: Vec<UpgradeRequest>,
+    ) -> Vec<Result<UpgradeElevationOutcome>> {
+        let count = upgrades.len();
+        let mut set = tokio::task::JoinSet::new();
+        let mut index_by_id = HashMap::with_capacity(count);
+
+        for (index, request) in upgrades.into_iter().enumerate() {
+            let session = self.clone();
+            let id = set
+                .spawn(async move {
+                    session
+                        .upgrade_with_elevation(request.plan, request.strategy)
+                        .await
+                })
+                .id();
+            index_by_id.insert(id, index);
+        }
+
+        collect_batch(set, index_by_id, count, "upgrade job").await
+    }
+
     /// Acquires the upgrade locks and validates the previous version.
     async fn prepare_upgrade(
         &self,
@@ -1448,34 +1598,7 @@ impl Session {
             index_by_id.insert(id, index);
         }
 
-        // Dropping this future aborts every job still in flight.
-        let mut results: Vec<Option<Result<Outcome>>> = (0..count).map(|_| None).collect();
-        while let Some(joined) = set.join_next_with_id().await {
-            match joined {
-                Ok((id, result)) => {
-                    if let Some(index) = index_by_id.remove(&id) {
-                        results[index] = Some(result);
-                    }
-                }
-                Err(error) => {
-                    if let Some(index) = index_by_id.remove(&error.id()) {
-                        results[index] =
-                            Some(Err(Error::Internal(format!("install job failed: {error}"))));
-                    }
-                }
-            }
-        }
-
-        results
-            .into_iter()
-            .map(|result| {
-                result.unwrap_or_else(|| {
-                    Err(Error::Internal(
-                        "install job did not report a result".to_owned(),
-                    ))
-                })
-            })
-            .collect()
+        collect_batch(set, index_by_id, count, "install job").await
     }
 
     /// Runs several install plans concurrently, suspending each plan that needs
@@ -1500,34 +1623,7 @@ impl Session {
             index_by_id.insert(id, index);
         }
 
-        // Dropping this future aborts every job still in flight.
-        let mut results: Vec<Option<Result<InstallOutcome>>> = (0..count).map(|_| None).collect();
-        while let Some(joined) = set.join_next_with_id().await {
-            match joined {
-                Ok((id, result)) => {
-                    if let Some(index) = index_by_id.remove(&id) {
-                        results[index] = Some(result);
-                    }
-                }
-                Err(error) => {
-                    if let Some(index) = index_by_id.remove(&error.id()) {
-                        results[index] =
-                            Some(Err(Error::Internal(format!("install job failed: {error}"))));
-                    }
-                }
-            }
-        }
-
-        results
-            .into_iter()
-            .map(|result| {
-                result.unwrap_or_else(|| {
-                    Err(Error::Internal(
-                        "install job did not report a result".to_owned(),
-                    ))
-                })
-            })
-            .collect()
+        collect_batch(set, index_by_id, count, "install job").await
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1647,6 +1743,9 @@ impl Session {
             Some(journal) => journal.install_id.clone(),
             None => install_id_override.unwrap_or_else(new_install_id),
         };
+        // Register before the orphan check: journals of sibling jobs in this
+        // session (including suspended handoffs) must not be treated as orphans.
+        let active_job = ActiveJobGuard::register(self.active_jobs.clone(), install_id.clone());
         let mut events = EventEmitter {
             sink: self.event_sink.as_deref(),
             clock: self.clock.as_ref(),
@@ -1678,6 +1777,15 @@ impl Session {
         if !resuming {
             if let Some(store) = &self.receipt_store {
                 let orphans = store.orphan_journals().await?;
+                let active = self
+                    .active_jobs
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                let orphans: Vec<_> = orphans
+                    .into_iter()
+                    .filter(|journal| !active.contains(&journal.install_id))
+                    .collect();
+                drop(active);
                 if !orphans.is_empty() {
                     events.emit(Phase::RecoveryRequired, None);
                     return Err(Error::RecoveryRequired {
@@ -2144,6 +2252,7 @@ impl Session {
                     elevated_artifacts: elevation_artifacts.into_iter().collect(),
                     event_seq,
                     warnings,
+                    _active_job: active_job,
                 },
             )));
         }

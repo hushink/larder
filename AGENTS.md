@@ -57,7 +57,8 @@ tar.xz / appimage / windows.msi / windows.exe / windows.portable / macos.pkg / m
 linux.deb / linux.rpm / custom）、审批与风险策略、提权安装与提权卸载挂起协议、回执 + 每 root
 索引 + 可选 HMAC、环境持久化与回退、user_data 卸载规则、升级（SideBySide / VendorManaged /
 InPlace）与升级提权挂起/恢复（`upgrade_with_elevation` / `resume_upgrade_after_elevation`，
-handoff 只存旧回执 id，恢复时重新校验活动版本）、调度/协作锁/取消/journal 恢复、Restart Manager 占用进程查询、macOS codesign 校验策略
+handoff 只存旧回执 id，恢复时重新校验活动版本）、批量升级（`upgrade_many` /
+`upgrade_many_with_elevation`，顺序保持、单项失败隔离）、调度/协作锁/取消/journal 恢复、Restart Manager 占用进程查询、macOS codesign 校验策略
 （Enforce/Warn/Skip）、macOS quarantine 剥除（默认保留、`SecurityAttributeChange` 审批、
 仅 DMG 产物）、shims/expose（`<install_root>/bin` + PATH）、`optional` 失败降级与
 `skip_artifacts`、`requires_system` 信息性警告、artifact 级 scope 覆盖（vendor 安装器）、
@@ -152,6 +153,7 @@ Preflight → Fetch → Verify → Stage → AwaitApproval
 - `Session` 内置调度：全局并发 `min(4, cores)`；每 root 互斥；同 Software 串行；artifact 按依赖拓扑序，无依赖可并行。
 - 取消点：每步前、下载中、等待审批/提权中；子进程先温和终止，宽限期后杀进程树。
 - 崩溃恢复：发现孤儿 `journal.json` → `RecoveryRequired` 事件，调用方选 Resume/Rollback/Abandon，绝不自动删除。
+  同会话内仍在运行或已挂起等待提权的作业，其 journal 不算孤儿；作业结束或 handoff 丢弃后重新参与孤儿检测。
   journal v2 记录 install/base root、阶段与已完成 artifact 的文件哈希；`resume_recovery` 只重装未完成
   artifact（要求安装器可重入），`rollback_recovery` 只删哈希匹配的文件与空目录，并拒绝仍被活动 receipt
   拥有的根与系统级 vendor 安装（MSI/PKG/Machine deb/rpm），`abandon_recovery` 只清 journal。

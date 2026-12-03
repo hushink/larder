@@ -254,6 +254,8 @@ let outcome = session
 - When the install needs privileges, `upgrade_with_elevation` suspends with an
   `UpgradeInstallHandoff`; execute the envelope and call `resume_upgrade_after_elevation`. The
   resume reloads the receipt store and retires the previous version only if it is still active.
+- `upgrade_many` runs a batch of `UpgradeRequest` values concurrently and preserves input order;
+  `upgrade_many_with_elevation` suspends only the entries that need privileges.
 
 A crashed or cancelled job leaves a journal, and the next install fails with
 `Error::RecoveryRequired`. The caller chooses:
