@@ -24,6 +24,9 @@ let session = Session::builder()
 
 ## 说明
 
+- 基于 shaul 3.x。嵌入时建议用 `Config::builder().state_dir(path)` 显式设置 sidecar 目录；
+  否则 shaul 使用 `~/.shaul/tasks` 默认值。任务 sidecar 会跨作业保留，相同链接与目标目录的
+  后续 fetch 可以续传。
 - 重定向、HTTPS 强制与归档限制仍由引擎负责。
 - 本 crate re-export `shaul`，宿主无需二次依赖即可构建 `Config`。
 - 需要显式添加：`larder` 默认不依赖它。

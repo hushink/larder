@@ -27,6 +27,10 @@ the engine controls verification and staging.
 
 ## Notes
 
+- Built against shaul 3.x. Set a sidecar directory explicitly with
+  `Config::builder().state_dir(path)` when embedding; otherwise shaul uses its
+  `~/.shaul/tasks` default. Task sidecars persist across jobs and may be
+  resumed by a later fetch of the same link and destination.
 - Redirects, HTTPS enforcement, and archive limits remain the engine's
   responsibility.
 - The crate re-exports `shaul` so hosts can build a `Config` without a second
