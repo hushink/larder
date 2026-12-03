@@ -20,6 +20,7 @@ Larder 是一个跨平台（Windows / Linux / macOS）、无 UI 的 Rust 安装/
 - 不用 `setx` 改 PATH。
 - 不删除无法证明属于本次安装的目录。
 - v1 不做：快捷方式/服务内建动作、共享组件模型、跨 Software 依赖解析、GitLab/S3 源、脚本安装器（默认禁用）。
+- 不做 `koanf` 配置分层：manifest 签名覆盖原始字节，合并分层配置会改变字节并破坏验签；宿主应在调用库之前完成配置合成。
 
 ## 2. 仓库与命令
 
@@ -90,7 +91,7 @@ staging 根；成功清理，失败保留，rollback/abandon 清理）、`tracin
 
 `sevenz` 为可选 feature（默认关闭）：启用后编译 `Archive7zInstaller`，关闭时不编译该类，
 使用 `archive.7z` 的作业由宿主自行注册安装器，否则返回 `Error::UnsupportedInstaller`。
-尚未实现：`koanf`/`scripts` 等 feature。
+明确不做：`koanf`（与原始字节验签冲突）与 `scripts`（v1 排除）；不声明空 feature。
 
 ## 4. 领域模型（正交）
 
@@ -322,7 +323,8 @@ on_uninstall = "keep"              # keep | ask | delete（delete 需审批）
   `SessionBuilder::source`；解析按注册顺序进行，首个 `Some` 生效，全部 `None` 时使用 manifest
   `source`。解析结果必须至少包含一个 URL，并重新经过 HTTPS 策略校验；解析失败按 fetch 失败处理
   （`optional` 可降级为警告）。
-- 其余 feature（`koanf`、`scripts`）尚未实现，不声明空 feature；`scripts` 仍按 v1 排除。
+- `koanf` 与 `scripts` 明确不做，不声明空 feature；`scripts` 属于 v1 排除，`koanf` 与
+  “manifest 签名覆盖原始字节”的验签模型冲突，宿主应在调用库之前完成配置合成。
 - `larder` 是唯一对外入口；`larder-blocking` 提供同步门面。
 
 ## 18. 实现期默认值（非设计决策，若有异议可改）
