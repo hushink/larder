@@ -10,6 +10,7 @@ description = "Blocking facade for larder"
 readme = "README.md"
 
 [features]
+sevenz = ["larder/sevenz"]
 tracing = ["larder/tracing"]
 
 [dependencies]

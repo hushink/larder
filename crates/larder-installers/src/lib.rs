@@ -9,6 +9,8 @@ mod macos_pkg;
 mod msi;
 mod portable;
 mod rpm;
+#[cfg(feature = "sevenz")]
+mod sevenz;
 mod tar_gz;
 mod tar_xz;
 
@@ -21,6 +23,8 @@ pub use macos_pkg::MacosPkgInstaller;
 pub use msi::WindowsMsiInstaller;
 pub use portable::WindowsPortableInstaller;
 pub use rpm::LinuxRpmInstaller;
+#[cfg(feature = "sevenz")]
+pub use sevenz::Archive7zInstaller;
 pub use tar_gz::ArchiveTarGzInstaller;
 pub use tar_xz::ArchiveTarXzInstaller;
 

@@ -252,7 +252,7 @@ fn is_safe_relative(path: &Path) -> bool {
             .all(|component| matches!(component, Component::Normal(_) | Component::CurDir))
 }
 
-fn create_tracked(
+pub(crate) fn create_tracked(
     path: &Path,
     install_root: &Path,
     directories: &mut BTreeSet<PathBuf>,

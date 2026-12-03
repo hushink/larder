@@ -10,6 +10,7 @@ Session 传入 `InstallCtx`，安装器返回本次创建的文件与目录，�
 | `archive.zip` | 全平台 | 路径安全解包，限制条目/大小/压缩比；支持 Zip64。 |
 | `archive.tar.gz` | 全平台 | 同样的限制；仅允许解析后不逃逸安装根的相对符号链接。 |
 | `archive.tar.xz` | 全平台 | 同样的限制。 |
+| `archive.7z` | 全平台 | 同样的限制；需启用可选 `sevenz` feature；符号链接条目一律拒绝。 |
 | `appimage` | Linux | AppImage 在安装根内原子替换。 |
 | `windows.msi` | Windows | 必须提供 `product_code`；映射 0/3010/1641/1618/1602/1603 退出码；1618 有界重试。 |
 | `windows.exe` | Windows | NSIS（`/S`）或 Inno Setup（`/VERYSILENT /SUPPRESSMSGBOXES /NORESTART`）模板，参数可覆盖。 |

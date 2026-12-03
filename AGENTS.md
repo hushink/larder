@@ -53,7 +53,7 @@ bash scripts/rust-license-files.sh check
 （2026-12-02，Windows 本机；Linux 目标对 `larder-core` / `larder-platform` 做交叉 check）。
 
 已实现：manifest 与签名、plan、Private/User/Machine 布局、内置安装器（archive.zip / tar.gz /
-tar.xz / appimage / windows.msi / windows.exe / windows.portable / macos.pkg / macos.dmg /
+tar.xz / 7z / appimage / windows.msi / windows.exe / windows.portable / macos.pkg / macos.dmg /
 linux.deb / linux.rpm / custom）、审批与风险策略、提权安装与提权卸载挂起协议、回执 + 每 root
 索引 + 可选 HMAC、环境持久化与回退、user_data 卸载规则、升级（SideBySide / VendorManaged /
 InPlace）与升级提权挂起/恢复（`upgrade_with_elevation` / `resume_upgrade_after_elevation`，
@@ -84,7 +84,9 @@ staging 根；成功清理，失败保留，rollback/abandon 清理）、`tracin
 （空 targets 保留；依赖被过滤则拒绝）。Manifest 可用 `Manifest::builder()` /
 `SoftwareBuilder` / `ArtifactBuilder` 以类型化方式构建，等价于 TOML 解析。
 
-尚未实现：`sources`/`cache`/`sevenz`/`scripts` 等 feature。
+`sevenz` 为可选 feature（默认关闭）：启用后编译 `Archive7zInstaller`，关闭时不编译该类，
+使用 `archive.7z` 的作业由宿主自行注册安装器，否则返回 `Error::UnsupportedInstaller`。
+尚未实现：`sources`/`cache`/`scripts`/`koanf` 等 feature。
 
 ## 4. 领域模型（正交）
 
@@ -224,7 +226,7 @@ path = "{appdata}/DemoApp"
 on_uninstall = "keep"              # keep | ask | delete（delete 需审批）
 ```
 
-- `schema_version` 严格门禁 + 迁移链；`deny_unknown_fields`；**0.1.0 正式发布前**允许在不改变已发布语义的前提下增量扩展（如新增 `InstallerSpec` 变体），发布后任何字段变更递增版本；验签在解析前。
+- `schema_version` 严格门禁 + 迁移链；`deny_unknown_fields`；1.0 前 API 未稳定，允许在不改变已发布语义的前提下增量扩展现有字段与 `InstallerSpec` 变体（保持 `schema_version = 1`，如 `archive.7z`）；破坏性变更或 1.0 后任何字段变更递增版本；验签在解析前。
 - Target 拆分为 `Os` / `Arch` / `Abi`；Linux 必须带 `gnu`/`musl` ABI，非 Linux 不得带 ABI；扩展新 OS/架构/ABI 只加枚举变体，不改字符串结构。
 - `environment` 仅进程级；持久化用独立 `persist_environment`（审批 + receipt）。
 - 根目录：Private 由调用方必须提供；User/Machine 有平台默认值；布局 `<root>/<software_id>/<version>/` + `state.json`；`Outcome` 返回 `InstalledPaths`。
@@ -239,7 +241,7 @@ on_uninstall = "keep"              # keep | ask | delete（delete 需审批）
 
 | 平台 | 内置 kind |
 |---|---|
-| 通用 | `archive.zip` / `archive.tar.gz` / `archive.tar.xz` / `appimage` / `custom` |
+| 通用 | `archive.zip` / `archive.tar.gz` / `archive.tar.xz` / `archive.7z`（`sevenz` feature） / `appimage` / `custom` |
 | Windows | `windows.msi`（product_code 必需；3010/1641→RebootRequired；1618 有界重试；1602 取消；1603 致命）、`windows.exe`（NSIS `/S`、Inno `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART` 可覆盖）、portable |
 | macOS | `macos.pkg`（只能进 ElevationPlan）、`macos.dmg`（attach/必 detach）、`.app` 备份替换 |
 | Linux | `linux.deb`（Machine 用 `dpkg -i`；Private 用 `dpkg-deb -x`）、`appimage`、`archive.*`；`linux.rpm` 仅 Machine |
@@ -307,7 +309,10 @@ on_uninstall = "keep"              # keep | ask | delete（delete 需审批）
 - `tracing` 为可选 feature（默认关闭）：开启时 `SessionBuilder` 在宿主未显式配置时默认注入
   `TracingLogger` / `TracingObserver`，把 `Logger` / `Observer` 记录转发到 tracing；库仍不绑定
   全局 subscriber。
-- 其余 feature（`sources`、`cache`、`sevenz`、`scripts`、`koanf`）尚未实现，不声明空 feature。
+- `sevenz` 为可选 feature（默认关闭）：`larder-installers` 启用后编译 `Archive7zInstaller`，
+  `larder` / `larder-blocking` 透传该 feature；关闭时不声明空实现，`archive.7z` 由宿主自行注册，
+  否则安全拒绝为 `Error::UnsupportedInstaller`。
+- 其余 feature（`sources`、`cache`、`scripts`、`koanf`）尚未实现，不声明空 feature。
 - `larder` 是唯一对外入口；`larder-blocking` 提供同步门面。
 
 ## 18. 实现期默认值（非设计决策，若有异议可改）

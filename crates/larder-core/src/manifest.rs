@@ -180,6 +180,8 @@ pub enum InstallerSpec {
     ArchiveTarGz(ArchiveTarGzSpec),
     #[serde(rename = "archive.tar.xz")]
     ArchiveTarXz(ArchiveTarXzSpec),
+    #[serde(rename = "archive.7z")]
+    Archive7z(Archive7zSpec),
     #[serde(rename = "macos.dmg")]
     MacosDmg(MacosDmgSpec),
     #[serde(rename = "linux.rpm")]
@@ -202,6 +204,7 @@ impl InstallerSpec {
             Self::MacosPkg(_) => "macos.pkg",
             Self::ArchiveTarGz(_) => "archive.tar.gz",
             Self::ArchiveTarXz(_) => "archive.tar.xz",
+            Self::Archive7z(_) => "archive.7z",
             Self::MacosDmg(_) => "macos.dmg",
             Self::LinuxRpm(_) => "linux.rpm",
             Self::WindowsPortable(_) => "windows.portable",
@@ -320,6 +323,16 @@ pub struct ArchiveTarGzSpec {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ArchiveTarXzSpec {
+    #[serde(default)]
+    pub strip_components: u32,
+    #[serde(default)]
+    pub install_to: Option<String>,
+}
+
+/// Options for the built-in 7z archive installer (requires the `sevenz` feature).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Archive7zSpec {
     #[serde(default)]
     pub strip_components: u32,
     #[serde(default)]

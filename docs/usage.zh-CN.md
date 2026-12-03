@@ -110,6 +110,7 @@ Builder 只做结构与格式校验（schema 版本、semver、URL、SHA-256 形
 | `archive.zip` | `strip_components`、`install_to` | 全部 | 回执哈希 |
 | `archive.tar.gz` | `strip_components`、`install_to` | 全部 | 回执哈希 |
 | `archive.tar.xz` | `strip_components`、`install_to` | 全部 | 回执哈希 |
+| `archive.7z` | `strip_components`、`install_to` | 全部（`sevenz` feature） | 回执哈希 |
 | `appimage` | `install_to` | Linux | 回执哈希 |
 | `windows.msi` | `product_code`（必填）、`args` | Windows | `msiexec /x` vendor 描述符 |
 | `windows.exe` | `template`（`nsis`/`inno`）、`args` | Windows | 回执哈希 |
@@ -121,6 +122,10 @@ Builder 只做结构与格式校验（schema 版本、semver、URL、SHA-256 形
 | `custom` | `name`、`args` | 全部 | 回执哈希 |
 
 `linux.deb` 的 Machine scope 与 `linux.rpm` 必须声明 `package`；`linux.rpm` 仅支持 Machine。
+
+`archive.7z` 需要启用 `larder` 或 `larder-installers` 的 `sevenz` feature，并向 session 注册
+`Archive7zInstaller`；未注册时作业以 `Error::UnsupportedInstaller` 失败。符号链接条目一律拒绝，
+路径/大小/压缩比限制与其他归档安装器一致。
 
 ### 2.4 签名
 

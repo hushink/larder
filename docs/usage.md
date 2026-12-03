@@ -113,6 +113,7 @@ rejected.
 | `archive.zip` | `strip_components`, `install_to` | all | receipt file hashes |
 | `archive.tar.gz` | `strip_components`, `install_to` | all | receipt file hashes |
 | `archive.tar.xz` | `strip_components`, `install_to` | all | receipt file hashes |
+| `archive.7z` | `strip_components`, `install_to` | all (`sevenz` feature) | receipt file hashes |
 | `appimage` | `install_to` | Linux | receipt file hashes |
 | `windows.msi` | `product_code` (required), `args` | Windows | `msiexec /x` vendor descriptor |
 | `windows.exe` | `template` (`nsis`/`inno`), `args` | Windows | receipt file hashes |
@@ -125,6 +126,11 @@ rejected.
 
 `linux.deb` Machine scope and `linux.rpm` require a `package` name; `plan.validate()` rejects
 missing values. `linux.rpm` is Machine-only.
+
+`archive.7z` is available when the `sevenz` feature is enabled on `larder` or `larder-installers`;
+register `Archive7zInstaller` with the session. Without it, the job fails with
+`Error::UnsupportedInstaller`. Symlink entries are rejected, and path/size/ratio limits match the
+other archive installers.
 
 ### 2.4 Signatures
 
