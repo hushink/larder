@@ -10,7 +10,7 @@ description = "Operating-system adapters for larder"
 readme = "README.md"
 
 [dependencies]
-larder-core = { path = "../larder-core", version = "0.5.1" }
+larder-core = { path = "../larder-core", version = "0.5.2" }
 async-trait.workspace = true
 plist.workspace = true
 tokio.workspace = true
