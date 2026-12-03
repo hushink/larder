@@ -14,7 +14,7 @@ sevenz = ["larder/sevenz"]
 tracing = ["larder/tracing"]
 
 [dependencies]
-larder = { path = "../larder", version = "0.3.2" }
+larder = { path = "../larder", version = "0.4.0" }
 tokio.workspace = true
 
 [dev-dependencies]
