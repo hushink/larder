@@ -30,6 +30,8 @@ let outcome = blocking.install(plan)?;
   `resume_after_elevation`、`upgrade_with_elevation`、
   `resume_upgrade_after_elevation`、`uninstall_with_elevation`、
   `resume_uninstall_after_elevation`）。
+- 批量安装与批量升级（`install_many`、`install_many_with_elevation`、`upgrade_many`、
+  `upgrade_many_with_elevation`）保持输入顺序。
 
 ## 文档
 

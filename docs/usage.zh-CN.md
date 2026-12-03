@@ -361,6 +361,23 @@ match session.upgrade_with_elevation(plan, UpgradeStrategy::SideBySide).await? {
 }
 ```
 
+- 批量升级：`upgrade_many` 接受 `UpgradeRequest`（plan + 策略），并发执行并保持输入顺序；
+  单个失败不会取消其他项。`upgrade_many_with_elevation` 只挂起需要特权的项，随后逐项调用
+  `resume_upgrade_after_elevation`。仍由本会话拥有（运行中或挂在 handoff 中）的作业，其
+  journal 不会被同批其他作业误判为孤儿。
+
+```rust
+let results = session
+    .upgrade_many(vec![
+        UpgradeRequest::new(alpha, UpgradeStrategy::SideBySide),
+        UpgradeRequest::new(beta, UpgradeStrategy::VendorManaged),
+    ])
+    .await;
+for result in results {
+    result?;
+}
+```
+
 ## 9. 卸载
 
 ```rust
@@ -520,6 +537,7 @@ impl Installer for MyInstaller {
 `BlockingSession` 持有 current-thread tokio runtime，与异步 API 保持对称：`install`、
 `install_many`、`install_many_with_elevation`、`install_with_elevation`、`resume_after_elevation`、
 `upgrade`、`upgrade_with`、`upgrade_with_elevation`、`resume_upgrade_after_elevation`、
+`upgrade_many`、`upgrade_many_with_elevation`、
 `persist_environment`、`uninstall`、`uninstall_with_elevation`、
 `resume_uninstall_after_elevation`、`resume_recovery`、`rollback_recovery`、`abandon_recovery`。
 不要在同一个线程的另一个 tokio runtime 内调用它。

@@ -383,6 +383,24 @@ match session.upgrade_with_elevation(plan, UpgradeStrategy::SideBySide).await? {
 }
 ```
 
+- Batch upgrades: `upgrade_many` takes `UpgradeRequest` values (a plan plus a strategy) and runs
+  them concurrently, preserving input order. A failure in one entry does not cancel the others.
+  `upgrade_many_with_elevation` suspends each entry that needs privileges; resume each handoff
+  with `resume_upgrade_after_elevation`. Journals of jobs still owned by the session (running or
+  suspended in a handoff) are not treated as orphans by sibling jobs.
+
+```rust
+let results = session
+    .upgrade_many(vec![
+        UpgradeRequest::new(alpha, UpgradeStrategy::SideBySide),
+        UpgradeRequest::new(beta, UpgradeStrategy::VendorManaged),
+    ])
+    .await;
+for result in results {
+    result?;
+}
+```
+
 ## 9. Uninstalling
 
 ```rust
@@ -556,6 +574,7 @@ impl Installer for MyInstaller {
 `BlockingSession` owns a current-thread tokio runtime and mirrors the async API: `install`,
 `install_many`, `install_many_with_elevation`, `install_with_elevation`, `resume_after_elevation`,
 `upgrade`, `upgrade_with`, `upgrade_with_elevation`, `resume_upgrade_after_elevation`,
+`upgrade_many`, `upgrade_many_with_elevation`,
 `persist_environment`, `uninstall`, `uninstall_with_elevation`,
 `resume_uninstall_after_elevation`, `resume_recovery`, `rollback_recovery`, and
 `abandon_recovery`. Do not call it from inside another tokio runtime on the same thread.

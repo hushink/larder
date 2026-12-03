@@ -5,7 +5,8 @@ use async_trait::async_trait;
 use larder::{
     ElevationAction, ElevationPlan, ElevationResult, Error, FetchRequest, FetchedArtifact, Fetcher,
     InstallCtx, InstallPlan, InstalledArtifact, InstalledFile, Installer, JsonReceiptStore,
-    Manifest, RiskKind, RiskLevel, RiskPolicy, Session, UpgradeElevationOutcome, UpgradeStrategy,
+    Manifest, RiskKind, RiskLevel, RiskPolicy, Session, UpgradeElevationOutcome, UpgradeRequest,
+    UpgradeStrategy,
 };
 use larder_blocking::BlockingSession;
 
@@ -168,6 +169,70 @@ fn blocking_session_resumes_an_elevated_upgrade() {
     match outcome {
         UpgradeElevationOutcome::Done(upgrade) => {
             assert_eq!(upgrade.outcome.installed, vec!["app".to_owned()]);
+            let previous = upgrade.previous.expect("previous version");
+            assert!(previous.removed);
+            assert_eq!(previous.receipt_id, previous_id);
+        }
+        _ => panic!("expected a completed upgrade"),
+    }
+}
+
+#[test]
+fn blocking_session_upgrades_many_plans() {
+    let fixture = Fixture::new();
+    fixture.install("1.0.0");
+
+    let results = fixture.blocking.upgrade_many(vec![UpgradeRequest::new(
+        fixture.plan("2.0.0", false),
+        UpgradeStrategy::SideBySide,
+    )]);
+
+    assert_eq!(results.len(), 1);
+    let done = results
+        .into_iter()
+        .next()
+        .expect("one result")
+        .expect("upgrade succeeds");
+    let previous = done.previous.expect("previous version");
+    assert!(previous.removed);
+}
+
+#[test]
+fn blocking_session_batches_elevated_upgrades() {
+    let fixture = Fixture::new();
+    let previous_id = fixture.install("1.0.0");
+
+    let results = fixture
+        .blocking
+        .upgrade_many_with_elevation(vec![UpgradeRequest::new(
+            fixture.plan("2.0.0", true),
+            UpgradeStrategy::SideBySide,
+        )]);
+
+    assert_eq!(results.len(), 1);
+    let handoff = match results
+        .into_iter()
+        .next()
+        .expect("one result")
+        .expect("upgrade")
+    {
+        UpgradeElevationOutcome::AwaitingElevation(handoff) => handoff,
+        _ => panic!("expected an elevation handoff"),
+    };
+
+    let actions = handoff.envelope().plan.actions.len();
+    let outcome = fixture
+        .blocking
+        .resume_upgrade_after_elevation(
+            *handoff,
+            ElevationResult {
+                executed_actions: actions,
+            },
+        )
+        .expect("upgrade resumes");
+
+    match outcome {
+        UpgradeElevationOutcome::Done(upgrade) => {
             let previous = upgrade.previous.expect("previous version");
             assert!(previous.removed);
             assert_eq!(previous.receipt_id, previous_id);

@@ -39,7 +39,7 @@ pub use engine::{
     PersistOutcome, Phase, PreviousVersion, ProcessInspector, ProcessUsage, Progress, ProgressSink,
     QuarantineCtx, RollbackReport, Session, SessionBuilder, SignatureReport, SignatureStatus,
     UninstallCtx, UninstallHandoff, UninstallOutcome, UpgradeElevationOutcome,
-    UpgradeInstallHandoff, UpgradeOutcome, UpgradeStrategy, VerifyCtx,
+    UpgradeInstallHandoff, UpgradeOutcome, UpgradeRequest, UpgradeStrategy, VerifyCtx,
 };
 pub use environment::{EnvironmentPlan, EnvironmentStore};
 pub use error::{Error, ManifestError, Result};

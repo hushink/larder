@@ -320,6 +320,190 @@ async fn upgrade_with_elevation_still_rejects_a_downgrade() {
 }
 
 #[tokio::test]
+async fn in_place_upgrade_suspends_for_elevation_and_reuses_the_old_root() {
+    let fixture = Fixture::new();
+    let previous_id = fixture.install("1.0.0").await;
+    let old_root = fixture.base_root.join("demo-app").join("1.0.0");
+
+    let handoff = match fixture
+        .session
+        .upgrade_with_elevation(fixture.plan("2.0.0", true), UpgradeStrategy::InPlace)
+        .await
+        .expect("upgrade suspends")
+    {
+        UpgradeElevationOutcome::AwaitingElevation(handoff) => handoff,
+        _ => panic!("expected an elevation handoff"),
+    };
+    assert_eq!(handoff.previous_receipt_id(), Some(previous_id.as_str()));
+
+    let actions = handoff.envelope().plan.actions.len();
+    let outcome = fixture
+        .session
+        .resume_upgrade_after_elevation(
+            *handoff,
+            ElevationResult {
+                executed_actions: actions,
+            },
+        )
+        .await
+        .expect("upgrade resumes");
+
+    match outcome {
+        UpgradeElevationOutcome::Done(upgrade) => {
+            let previous = upgrade.previous.expect("previous version");
+            assert!(previous.removed);
+            assert_eq!(previous.receipt_id, previous_id);
+            assert!(previous.error.is_none());
+        }
+        _ => panic!("expected a completed upgrade"),
+    }
+
+    assert!(
+        !fixture.base_root.join("demo-app").join("2.0.0").exists(),
+        "in-place upgrades must not create a versioned directory"
+    );
+
+    let active = fixture
+        .store
+        .active_for_root(&fixture.base_root)
+        .await
+        .expect("active receipts");
+    assert_eq!(active.len(), 1);
+    assert_eq!(active[0].software_version, "2.0.0");
+    assert_eq!(active[0].install_root, old_root);
+}
+
+#[tokio::test]
+async fn resuming_with_a_mismatched_action_count_leaves_the_previous_version_active() {
+    let fixture = Fixture::new();
+    fixture.install("1.0.0").await;
+
+    let handoff = match fixture
+        .session
+        .upgrade_with_elevation(fixture.plan("2.0.0", true), UpgradeStrategy::SideBySide)
+        .await
+        .expect("upgrade suspends")
+    {
+        UpgradeElevationOutcome::AwaitingElevation(handoff) => handoff,
+        _ => panic!("expected an elevation handoff"),
+    };
+
+    let actions = handoff.envelope().plan.actions.len();
+    let error = fixture
+        .session
+        .resume_upgrade_after_elevation(
+            *handoff,
+            ElevationResult {
+                executed_actions: actions + 1,
+            },
+        )
+        .await
+        .expect_err("a mismatched result must be rejected");
+
+    assert!(
+        matches!(error, Error::Elevation(_)),
+        "expected Elevation, got {error:?}"
+    );
+
+    let active = fixture
+        .store
+        .active_for_root(&fixture.base_root)
+        .await
+        .expect("active receipts");
+    assert!(
+        active
+            .iter()
+            .all(|receipt| receipt.software_version == "1.0.0"),
+        "the previous version must stay active"
+    );
+}
+
+#[tokio::test]
+async fn elevated_upgrade_without_an_active_version_reports_no_previous() {
+    let fixture = Fixture::new();
+
+    let handoff = match fixture
+        .session
+        .upgrade_with_elevation(fixture.plan("2.0.0", true), UpgradeStrategy::SideBySide)
+        .await
+        .expect("upgrade suspends")
+    {
+        UpgradeElevationOutcome::AwaitingElevation(handoff) => handoff,
+        _ => panic!("expected an elevation handoff"),
+    };
+    assert_eq!(handoff.previous_receipt_id(), None);
+    assert_eq!(handoff.previous_version(), None);
+
+    let actions = handoff.envelope().plan.actions.len();
+    let outcome = fixture
+        .session
+        .resume_upgrade_after_elevation(
+            *handoff,
+            ElevationResult {
+                executed_actions: actions,
+            },
+        )
+        .await
+        .expect("upgrade resumes");
+
+    match outcome {
+        UpgradeElevationOutcome::Done(upgrade) => {
+            assert_eq!(upgrade.outcome.installed, vec!["app".to_owned()]);
+            assert!(upgrade.previous.is_none());
+        }
+        _ => panic!("expected a completed upgrade"),
+    }
+}
+
+#[tokio::test]
+async fn handoff_exposes_the_previous_version_and_strategy() {
+    let fixture = Fixture::new();
+    let previous_id = fixture.install("1.0.0").await;
+
+    let handoff = match fixture
+        .session
+        .upgrade_with_elevation(fixture.plan("2.0.0", true), UpgradeStrategy::VendorManaged)
+        .await
+        .expect("upgrade suspends")
+    {
+        UpgradeElevationOutcome::AwaitingElevation(handoff) => handoff,
+        _ => panic!("expected an elevation handoff"),
+    };
+
+    assert_eq!(handoff.previous_receipt_id(), Some(previous_id.as_str()));
+    assert_eq!(handoff.previous_version(), Some("1.0.0"));
+    assert_eq!(handoff.strategy(), UpgradeStrategy::VendorManaged);
+}
+
+#[tokio::test]
+async fn dropping_a_handoff_returns_its_journal_to_orphan_detection() {
+    let fixture = Fixture::new();
+    fixture.install("1.0.0").await;
+
+    let handoff = match fixture
+        .session
+        .upgrade_with_elevation(fixture.plan("2.0.0", true), UpgradeStrategy::SideBySide)
+        .await
+        .expect("upgrade suspends")
+    {
+        UpgradeElevationOutcome::AwaitingElevation(handoff) => handoff,
+        _ => panic!("expected an elevation handoff"),
+    };
+    drop(handoff);
+
+    let error = fixture
+        .session
+        .install(fixture.plan("3.0.0", false))
+        .await
+        .expect_err("the abandoned journal must block the next install");
+
+    assert!(
+        matches!(error, Error::RecoveryRequired { .. }),
+        "expected RecoveryRequired, got {error:?}"
+    );
+}
+
+#[tokio::test]
 async fn cancelling_while_waiting_for_elevation_stops_the_resume() {
     let token = CancellationToken::new();
     let fixture = Fixture::with_cancel(token.clone());

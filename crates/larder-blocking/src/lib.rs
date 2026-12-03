@@ -66,6 +66,20 @@ impl BlockingSession {
         self.runtime.block_on(self.session.install_many(plans))
     }
 
+    /// Runs several upgrades concurrently, preserving input order.
+    pub fn upgrade_many(&self, upgrades: Vec<UpgradeRequest>) -> Vec<Result<UpgradeOutcome>> {
+        self.runtime.block_on(self.session.upgrade_many(upgrades))
+    }
+
+    /// Runs several upgrades concurrently, suspending each one that needs elevation.
+    pub fn upgrade_many_with_elevation(
+        &self,
+        upgrades: Vec<UpgradeRequest>,
+    ) -> Vec<Result<UpgradeElevationOutcome>> {
+        self.runtime
+            .block_on(self.session.upgrade_many_with_elevation(upgrades))
+    }
+
     /// Runs several install plans concurrently, suspending plans that need elevation.
     pub fn install_many_with_elevation(
         &self,

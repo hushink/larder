@@ -241,6 +241,8 @@ let outcome = session
 - 旧版本退役失败时，新版本保持已安装，错误通过 `UpgradeOutcome::previous` 报告。
 - 安装需要特权时，`upgrade_with_elevation` 挂起并返回 `UpgradeInstallHandoff`；执行 envelope 后
   调用 `resume_upgrade_after_elevation`。恢复时重新读取回执库，仅当旧版本仍然活动才退役。
+- `upgrade_many` 接受一组 `UpgradeRequest` 并发升级并保持输入顺序；
+  `upgrade_many_with_elevation` 只挂起需要特权的项。
 
 崩溃或被取消的 Job 会留下 journal，下一次安装以 `Error::RecoveryRequired` 失败。调用方选择：
 
