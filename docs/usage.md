@@ -675,18 +675,18 @@ with their recorded hashes. Version 1 journals load with those fields unset and
 only support abandon.
 
 Implemented: manifests/signatures, plans, scopes/layout, installers listed in §2.3, approvals,
-elevation install/uninstall, receipts/index/HMAC, environment persistence/revert, user_data rules,
-upgrades (SideBySide/VendorManaged/InPlace), scheduling/locks/cancellation, journal v2 crash
-recovery (resume/rollback/abandon), process inspection, optional artifacts + `skip_artifacts`,
-informational `requires_system`, vendor artifact-level `scope`, `hmac`/`shims` feature gating,
+elevation install/uninstall (including suspended upgrades), receipts/index/HMAC, environment
+persistence/revert, user_data rules, upgrades (SideBySide/VendorManaged/InPlace),
+scheduling/locks/cancellation, journal v2 crash recovery (resume/rollback/abandon), process
+inspection, optional artifacts + `skip_artifacts`, informational `requires_system`, vendor
+artifact-level `scope`, `hmac`/`shims`/`cache`/`sources`/`sevenz`/`tracing` feature gating,
 staging (`<install_root>/.larder-staging`, recorded in the journal), and opt-in automatic rollback.
 
 Not yet implemented (reserved or rejected):
 
 - Quarantine stripping for `macos.pkg` (no file receipt to target).
-- `sources`, `cache`, `sevenz`, `scripts`, `koanf`, `tracing` cargo features.
-- `upgrade` does not suspend for elevation; plans requiring privileged install actions fail with
-  `Error::Elevation`.
+- By design: `scripts` (v1 exclusion) and `koanf` (configuration layering would change the
+  signed manifest bytes; compose configuration before calling the library).
 - Persistent environment is User-scope only.
 - Vendor uninstall descriptors exist for MSI and Machine deb/rpm only.
 - Automatic rollback is opt-in (`SessionBuilder::auto_rollback`). It is off by default; when on,
