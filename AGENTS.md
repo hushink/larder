@@ -226,7 +226,7 @@ path = "{appdata}/DemoApp"
 on_uninstall = "keep"              # keep | ask | delete（delete 需审批）
 ```
 
-- `schema_version` 严格门禁 + 迁移链；`deny_unknown_fields`；1.0 前 API 未稳定，允许在不改变已发布语义的前提下增量扩展现有字段与 `InstallerSpec` 变体（保持 `schema_version = 1`，如 `archive.7z`）；破坏性变更或 1.0 后任何字段变更递增版本；验签在解析前。
+- `schema_version` 严格门禁 + 迁移链；`deny_unknown_fields`；1.0 前 API 未稳定，允许在不改变已发布语义的前提下增量扩展现有字段与 `InstallerSpec` 变体（保持 `schema_version = 1`，如 `archive.7z`）；`InstallerSpec` 为 `#[non_exhaustive]`，新增变体不再构成破坏性变更；破坏性变更或 1.0 后任何字段变更递增版本；验签在解析前。
 - Target 拆分为 `Os` / `Arch` / `Abi`；Linux 必须带 `gnu`/`musl` ABI，非 Linux 不得带 ABI；扩展新 OS/架构/ABI 只加枚举变体，不改字符串结构。
 - `environment` 仅进程级；持久化用独立 `persist_environment`（审批 + receipt）。
 - 根目录：Private 由调用方必须提供；User/Machine 有平台默认值；布局 `<root>/<software_id>/<version>/` + `state.json`；`Outcome` 返回 `InstalledPaths`。
