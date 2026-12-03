@@ -12,6 +12,7 @@ ownership.
 | `archive.zip` | all | Path-safe extraction with entry/size/ratio limits; supports Zip64. |
 | `archive.tar.gz` | all | Same limits; relative symlinks that stay inside the root only. |
 | `archive.tar.xz` | all | Same limits. |
+| `archive.7z` | all | Same limits; requires the optional `sevenz` feature; symlink entries are rejected. |
 | `appimage` | Linux | Atomic replace of the AppImage under the install root. |
 | `windows.msi` | Windows | Required `product_code`; exit codes 0/3010/1641/1618/1602/1603 mapped; 1618 retried with backoff. |
 | `windows.exe` | Windows | NSIS (`/S`) or Inno Setup (`/VERYSILENT /SUPPRESSMSGBOXES /NORESTART`) templates, overridable args. |

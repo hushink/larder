@@ -442,6 +442,7 @@ pub(super) fn risks_for(artifact: &Artifact, scope: Scope) -> &'static [RiskKind
         InstallerSpec::MacosPkg(_) => &[RiskKind::SystemPackageManager, RiskKind::Elevation],
         InstallerSpec::ArchiveTarGz(_) => &[],
         InstallerSpec::ArchiveTarXz(_) => &[],
+        InstallerSpec::Archive7z(_) => &[],
         InstallerSpec::MacosDmg(_) => {
             if scope == Scope::Machine {
                 &[RiskKind::Elevation]

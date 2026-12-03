@@ -39,9 +39,13 @@ jobs:
       - run: cargo clippy --locked -p larder-core --all-targets --no-default-features -- -D warnings
       - run: cargo test --locked -p larder-core --features tracing
       - run: cargo clippy --locked -p larder-core --all-targets --features tracing -- -D warnings
+      - run: cargo test --locked -p larder-installers --features sevenz
+      - run: cargo clippy --locked -p larder-installers --all-targets --features sevenz -- -D warnings
       - run: cargo check --locked -p larder --no-default-features
       - run: cargo check --locked -p larder --no-default-features --features hmac
       - run: cargo check --locked -p larder --no-default-features --features shims
+      - run: cargo check --locked -p larder --no-default-features --features sevenz
+      - run: cargo check --locked -p larder-blocking --features sevenz
       - run: cargo check --locked -p larder --no-default-features --features tracing
 
   msrv:

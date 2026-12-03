@@ -9,16 +9,21 @@ repository.workspace = true
 description = "Built-in installer implementations for larder"
 readme = "README.md"
 
+[features]
+sevenz = ["dep:sevenz-rust2"]
+
 [dependencies]
 larder-core = { path = "../larder-core", version = "0.3.2" }
 async-trait.workspace = true
 flate2.workspace = true
 lzma-rust2.workspace = true
+sevenz-rust2 = { workspace = true, optional = true }
 sha2.workspace = true
 tar.workspace = true
 tokio.workspace = true
 zip.workspace = true
 
 [dev-dependencies]
+sevenz-rust2 = { workspace = true, features = ["compress"] }
 tokio.workspace = true
 tempfile.workspace = true

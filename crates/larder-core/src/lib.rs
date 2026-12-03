@@ -46,10 +46,11 @@ pub use error::{Error, ManifestError, Result};
 pub use folders::KnownFolders;
 pub use local_fetcher::LocalFetcher;
 pub use manifest::{
-    AppImageSpec, ArchiveTarGzSpec, ArchiveTarXzSpec, ArchiveZipSpec, Artifact, CustomSpec,
-    EnvironmentSpec, ExeTemplate, ExposeSpec, InstallerSpec, LinuxDebSpec, LinuxRpmSpec,
-    MacosDmgSpec, MacosPkgSpec, Manifest, OnUninstall, SUPPORTED_SCHEMA_VERSION, Software,
-    SourceSpec, UserData, VerifySpec, WindowsExeSpec, WindowsMsiSpec, WindowsPortableSpec,
+    AppImageSpec, Archive7zSpec, ArchiveTarGzSpec, ArchiveTarXzSpec, ArchiveZipSpec, Artifact,
+    CustomSpec, EnvironmentSpec, ExeTemplate, ExposeSpec, InstallerSpec, LinuxDebSpec,
+    LinuxRpmSpec, MacosDmgSpec, MacosPkgSpec, Manifest, OnUninstall, SUPPORTED_SCHEMA_VERSION,
+    Software, SourceSpec, UserData, VerifySpec, WindowsExeSpec, WindowsMsiSpec,
+    WindowsPortableSpec,
 };
 pub use model::{Abi, Arch, InvalidTarget, Os, Scope, Target};
 pub use plan::InstallPlan;

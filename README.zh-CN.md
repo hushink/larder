@@ -27,8 +27,9 @@ Read this in [English](README.md).
   `<root>/<software_id>/<version>/`。
 - **Manifest 驱动** —— TOML `Manifest`（或类型化 builder）解析为经过校验的 `InstallPlan`；
   未知字段与不支持的 schema 版本会被拒绝。
-- **内置安装器矩阵** —— zip / tar.gz / tar.xz / AppImage、Windows MSI / EXE / portable、
-  macOS PKG / DMG、Linux deb / rpm，以及宿主自定义的 `custom` 安装器。
+- **内置安装器矩阵** —— zip / tar.gz / tar.xz / 7z（可选 `sevenz` feature）/ AppImage、
+  Windows MSI / EXE / portable、macOS PKG / DMG、Linux deb / rpm，以及宿主自定义的 `custom`
+  安装器。
 - **先校验、后执行** —— SHA-256 必填，可选的 size 与 minisign 校验先行；macOS pkg 可用
   `pkgutil` / `codesign` 校验。
 - **安全升级** —— 每 root 单一活动版本、拒绝降级，支持 `SideBySide`、`VendorManaged` 与
@@ -37,7 +38,7 @@ Read this in [English](README.md).
   Job，无需猜测。
 - **持久状态** —— 回执、每 root 索引与可选 HMAC，以及跨进程 advisory root 锁。
 - **Job 句柄** —— `Session::start` 返回 `JobHandle`，支持 per-job 取消并携带 install id。
-- **归档 staging** —— zip 与 tar 先解压到 `<install_root>/.larder-staging`，journal 记录该根，
+- **归档 staging** —— zip、tar 与 7z 先解压到 `<install_root>/.larder-staging`，journal 记录该根，
   所有条目通过检查后才移入目标。
 - **可选回滚** —— `auto_rollback` 删除失败安装仍能证明的文件；vendor 安装绝不自动回滚。
 - **可本地化诊断** —— 警告与审批带稳定码（`Event.code`、`ApprovalRequest.summary_code`），

@@ -13,6 +13,7 @@ readme = "README.md"
 default = ["hmac", "shims"]
 hmac = ["larder-core/hmac"]
 shims = ["larder-core/shims"]
+sevenz = ["larder-installers/sevenz"]
 tracing = ["larder-core/tracing"]
 
 [dependencies]

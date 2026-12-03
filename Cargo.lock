@@ -976,6 +976,7 @@ dependencies = [
  "flate2",
  "larder-core",
  "lzma-rust2 0.26.0",
+ "sevenz-rust2",
  "sha2 0.11.2",
  "tar",
  "tempfile",
@@ -1698,6 +1699,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9c187e0a369471c550af028cba56d4f4fa2a489ad28151ae95a4d340a2a8b782"
 dependencies = [
  "serde_core",
+]
+
+[[package]]
+name = "sevenz-rust2"
+version = "0.27.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2e668242e054ba8b7360918104c30c6685bdedf847909a784cf267d002f40a6a"
+dependencies = [
+ "crc32fast",
+ "js-sys",
+ "lzma-rust2 0.26.0",
+ "wasm-bindgen",
 ]
 
 [[package]]

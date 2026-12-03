@@ -30,8 +30,9 @@ Read this in [简体中文](README.zh-CN.md).
   layout: `<root>/<software_id>/<version>/`.
 - **Manifest-driven** — a TOML `Manifest` (or the typed builder) becomes a validated `InstallPlan`;
   unknown fields and unsupported schema versions are rejected.
-- **Built-in installer matrix** — zip / tar.gz / tar.xz / AppImage, Windows MSI / EXE / portable,
-  macOS PKG / DMG, Linux deb / rpm, plus host-defined `custom` installers.
+- **Built-in installer matrix** — zip / tar.gz / tar.xz / 7z (optional `sevenz` feature) / AppImage,
+  Windows MSI / EXE / portable, macOS PKG / DMG, Linux deb / rpm, plus host-defined `custom`
+  installers.
 - **Verification before execution** — SHA-256 is mandatory, optional size and minisign checks run
   first, and macOS packages can be checked with `pkgutil` / `codesign`.
 - **Safe upgrades** — one active version per root, downgrade rejection, `SideBySide`,
@@ -43,8 +44,8 @@ Read this in [简体中文](README.zh-CN.md).
   advisory root locks.
 - **Job handles** — `Session::start` returns a `JobHandle` with per-job cancellation and the
   install id.
-- **Staged archives** — zip and tar installs unpack into `<install_root>/.larder-staging`, record
-  it in the journal, and move into place only after every entry passed its checks.
+- **Staged archives** — zip, tar, and 7z installs unpack into `<install_root>/.larder-staging`,
+  record it in the journal, and move into place only after every entry passed its checks.
 - **Opt-in rollback** — `auto_rollback` removes files a failed install still proves; vendor
   installs are never rolled back automatically.
 - **Localizable diagnostics** — warnings and approvals carry stable codes (`Event.code`,
