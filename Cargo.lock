@@ -1797,9 +1797,9 @@ dependencies = [
 
 [[package]]
 name = "shaul"
-version = "4.1.0"
+version = "5.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "77ae94bda5f20e59608101d11e553f43a0081a7d403bba88b8aedef6ea4acb41"
+checksum = "a71db1658d8ec368e7212e9d94cdf7553e0ce0d9a4da19e37c9052749d73a397"
 dependencies = [
  "serde",
  "shaul-core",
@@ -1810,9 +1810,9 @@ dependencies = [
 
 [[package]]
 name = "shaul-core"
-version = "4.1.0"
+version = "5.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c5cf5ed52980c64142fbdf9ca5f55fba9303c79873ac0a9e39dc97e288635b28"
+checksum = "78c0fcc40f371e196caffc2a4bf805747643663e241222b32a90dfb7455b1377"
 dependencies = [
  "async-trait",
  "base64",
@@ -1842,9 +1842,9 @@ dependencies = [
 
 [[package]]
 name = "shaul-http"
-version = "4.1.0"
+version = "5.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ae272432dd58a240e311202d40dcfb8ab48cfc22edb1cb0cd472ff0a0636a273"
+checksum = "586babf3b6276ebdd364fafc4ac2e0b545e879c9b91a6858e35555a9da5ee891"
 dependencies = [
  "async-trait",
  "base64",
@@ -1870,9 +1870,9 @@ dependencies = [
 
 [[package]]
 name = "shaul-hub"
-version = "4.1.0"
+version = "5.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "032b821740347d33913e029693ff5638776eaf0749aef13026290bc53aecfcd4"
+checksum = "69a49a069981382b12ce54fc8435e1f04b7b8761faf576ac8cb8fd88cd7a9c6e"
 dependencies = [
  "async-trait",
  "base64",

@@ -22,10 +22,13 @@ let session = Session::builder()
 `ShaulFetcher` 通过 `FetchRequest` 携带的 `ProgressSink` 上报进度，支持
 `source.mirrors`，并关闭 shaul 自身的解包，让引擎掌控校验与 staging。
 
-## 迁移到 shaul 4.x
+## 迁移到 shaul 5.x
 
-`larder-shaul` re-export 了 `shaul`，因此升级到 shaul 4.x 对直接使用
+`larder-shaul` re-export 了 `shaul`，因此升级到 shaul 5.x 对直接使用
 `larder_shaul::shaul` 的宿主是破坏性变更。`ShaulFetcher` 自身的方法未变。
+
+- shaul 5.0 将 `SidecarStore` 重命名为 `FileTaskStore`；`default_engine` 仍返回
+  `Arc<dyn TaskStore>`，`ShaulFetcher` 无需改动。
 
 4.x 通过 re-export 提供的新能力：
 
@@ -44,7 +47,7 @@ let session = Session::builder()
 
 ## 说明
 
-- 基于 shaul 4.x。嵌入时建议用 `Config::builder().state_dir(path)` 显式设置 sidecar 目录；
+- 基于 shaul 5.x。嵌入时建议用 `Config::builder().state_dir(path)` 显式设置 sidecar 目录；
   否则 shaul 使用 `~/.shaul/tasks` 默认值。任务 sidecar 会跨作业保留，相同链接与目标目录的
   后续 fetch 可以续传。
 - 重定向、HTTPS 强制与归档限制仍由引擎负责。
