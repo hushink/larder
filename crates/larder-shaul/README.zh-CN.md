@@ -22,22 +22,29 @@ let session = Session::builder()
 `ShaulFetcher` 通过 `FetchRequest` 携带的 `ProgressSink` 上报进度，支持
 `source.mirrors`，并关闭 shaul 自身的解包，让引擎掌控校验与 staging。
 
-## 从 shaul 1.x 迁移
+## 迁移到 shaul 4.x
 
-`larder-shaul` re-export 了 `shaul`，因此升级到 shaul 3.x 对直接使用
-`larder_shaul::shaul` 的宿主是破坏性变更：
+`larder-shaul` re-export 了 `shaul`，因此升级到 shaul 4.x 对直接使用
+`larder_shaul::shaul` 的宿主是破坏性变更。`ShaulFetcher` 自身的方法未变。
 
-- `Config` 现在是 `#[non_exhaustive]`，共享设置放在 `core` 下（字段访问仍通过 deref）；
+4.x 通过 re-export 提供的新能力：
+
+- 带实时控制的 task handle（`DownloadEngine::handle`、pause/cancel/resume、per-task 事件订阅）
+- 可选的 SQLite task store（`sqlite` feature），通过 `Config::store` 选择
+- 后端校验产物的缓存、分层限速、HTTP digest 认证，以及新的 HLS/DASH 选项
+
+从 3.x 沿用的注意事项：
+
+- `Config` 是 `#[non_exhaustive]`，共享设置放在 `core` 下（字段访问仍通过 deref）；
   请用 `Config::builder()` 构建，不要使用结构体字面量。
 - sidecar 默认目录为 `~/.shaul/tasks`；嵌入时请显式设置 `state_dir`。
 - `Task`、`FileItem`、`TaskState`、`EventKind` 等类型为 `#[non_exhaustive]`；
   穷举 match 需要增加通配分支。
 - 默认传输并发提高；`TaskOptions::connections` 仍可按任务覆盖。
-- `ShaulFetcher` 自身的方法未变。
 
 ## 说明
 
-- 基于 shaul 3.x。嵌入时建议用 `Config::builder().state_dir(path)` 显式设置 sidecar 目录；
+- 基于 shaul 4.x。嵌入时建议用 `Config::builder().state_dir(path)` 显式设置 sidecar 目录；
   否则 shaul 使用 `~/.shaul/tasks` 默认值。任务 sidecar 会跨作业保留，相同链接与目标目录的
   后续 fetch 可以续传。
 - 重定向、HTTPS 强制与归档限制仍由引擎负责。

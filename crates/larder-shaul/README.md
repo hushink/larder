@@ -25,10 +25,20 @@ let session = Session::builder()
 `FetchRequest`, honors `source.mirrors`, and disables shaul's own extraction so
 the engine controls verification and staging.
 
-## Migrating from shaul 1.x
+## Migrating to shaul 4.x
 
-`larder-shaul` re-exports `shaul`, so updating to shaul 3.x is a breaking change for hosts that use
-`larder_shaul::shaul` directly:
+`larder-shaul` re-exports `shaul`, so the jump to shaul 4.x is a breaking change for hosts that use
+`larder_shaul::shaul` directly. `ShaulFetcher`'s own methods are unchanged.
+
+New in 4.x, available through the re-export:
+
+- task handles with live controls (`DownloadEngine::handle`, pause/cancel/resume, and per-task
+  event subscriptions)
+- an optional SQLite task store (`sqlite` feature) selected through `Config::store`
+- backend-verified output caching, hierarchical rate limiting, HTTP digest authentication, and new
+  HLS/DASH options
+
+Carried over from 3.x:
 
 - `Config` is `#[non_exhaustive]` and groups shared settings under `core` (field access still
   dereferences); build it with `Config::builder()` instead of a struct literal.
@@ -36,11 +46,10 @@ the engine controls verification and staging.
 - `Task`, `FileItem`, `TaskState`, `EventKind`, and related types are `#[non_exhaustive]`; add a
   wildcard arm to exhaustive matches.
 - Default transfer concurrency increased; `TaskOptions::connections` still overrides it per task.
-- `ShaulFetcher`'s own methods are unchanged.
 
 ## Notes
 
-- Built against shaul 3.x. Set a sidecar directory explicitly with
+- Built against shaul 4.x. Set a sidecar directory explicitly with
   `Config::builder().state_dir(path)` when embedding; otherwise shaul uses its
   `~/.shaul/tasks` default. Task sidecars persist across jobs and may be
   resumed by a later fetch of the same link and destination.

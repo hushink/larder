@@ -232,7 +232,7 @@ COMPONENTS
   License: MIT OR Apache-2.0
   Source: https://github.com/RustCrypto/hashes
 
-* signal-hook-registry 1.4.8
+* signal-hook-registry 1.4.9
   License: MIT OR Apache-2.0
   Source: https://github.com/vorner/signal-hook
 
@@ -1879,7 +1879,7 @@ Apache License 2.0 (Apache-2.0)
 - idna_adapter 1.2.2
 - indexmap 2.14.2
 - percent-encoding 2.3.2
-- signal-hook-registry 1.4.8
+- signal-hook-registry 1.4.9
 - smallvec 1.16.6
 - socket2 0.6.5
 - stable_deref_trait 1.2.1
