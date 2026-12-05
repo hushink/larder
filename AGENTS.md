@@ -72,7 +72,7 @@ handoff 只存旧回执 id，恢复时重新校验活动版本）、批量升级
 顶层 manifest 未知字段拒绝、归档压缩比限制、子进程输出有界捕获、`Manifest` 可序列化回 TOML、
 `InstallPlan::with_scope`、同步门面的 `install_many` 与三种恢复 API、Scheduler 锁表清理、
 `install_many` 基于 `JoinSet`（调用方 drop 即中止）、归档解压 `spawn_blocking`、
-`LocalFetcher`（`file://`，需 `allow_insecure_transport`）、`ShaulFetcher`（shaul 3.x，
+`LocalFetcher`（`file://`，需 `allow_insecure_transport`）、`ShaulFetcher`（shaul 4.x，
 可配置并行连接数，sidecar 目录由宿主 `Config` 指定）、
 `cache` 可选 feature 的 `CachingFetcher`（按 `verify.sha256` 复用下载，命中时重新校验 hash/size，
 只缓存校验通过的数据，缓存失败回退到内层 fetcher）、`sources` 可选 feature 的 `Source` /

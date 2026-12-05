@@ -133,9 +133,9 @@ dependencies = [
 
 [[package]]
 name = "cc"
-version = "1.12.0"
+version = "1.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "95e45cf2980b2d467be49a9ed942c9179b701063a7ca3d037de7ee9bd67f8d66"
+checksum = "53b4e5299ae8fd0d9e848f3efafd5b4feed729b8c731df9d62375cb1efdc3f4e"
 dependencies = [
  "find-msvc-tools",
  "jobserver",
@@ -417,9 +417,9 @@ dependencies = [
 
 [[package]]
 name = "find-msvc-tools"
-version = "0.1.16"
+version = "0.1.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3e44f110d1777dc6559a51e7d45083945ded4f1bf3305494350f693b6d20b9c8"
+checksum = "f35b0b9b788e7109a8eb0607f5c8a13495edee3ef8e246f60f0664a7cd25b277"
 
 [[package]]
 name = "flate2"
@@ -460,6 +460,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "77ef21c1191fc66f6f0b6d38ce4b22d589e42980abb4e27bb6c94e4ff4076d5a"
 dependencies = [
  "rustix",
+ "tokio",
  "windows-sys 0.101.0",
 ]
 
@@ -1511,9 +1512,9 @@ dependencies = [
 
 [[package]]
 name = "rustc-hash"
-version = "2.1.3"
+version = "2.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6b1e7f9a428571be2dc5bc0505c13fb6bf936822b894ec87abf8a08a4e51742d"
+checksum = "ca420ddf5554e546a707e0ecb8bd311d505ee00b40982a7064b8bdc48aa59336"
 
 [[package]]
 name = "rustc_version"
@@ -1796,21 +1797,22 @@ dependencies = [
 
 [[package]]
 name = "shaul"
-version = "3.0.1"
+version = "4.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6789f0fb1ac58de078e9777ac857d8e140b7ae14ebd785eefc6c9eca385e5188"
+checksum = "77ae94bda5f20e59608101d11e553f43a0081a7d403bba88b8aedef6ea4acb41"
 dependencies = [
  "serde",
  "shaul-core",
  "shaul-http",
  "shaul-hub",
+ "tokio",
 ]
 
 [[package]]
 name = "shaul-core"
-version = "3.0.1"
+version = "4.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6bd0867bcdef124a845481b6feb2722fa1988858222c8445ff92c95419087c09"
+checksum = "c5cf5ed52980c64142fbdf9ca5f55fba9303c79873ac0a9e39dc97e288635b28"
 dependencies = [
  "async-trait",
  "base64",
@@ -1840,9 +1842,9 @@ dependencies = [
 
 [[package]]
 name = "shaul-http"
-version = "3.0.1"
+version = "4.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "54c0db9bdb622c17c6e4aa4db637cc2be324ff5ed1e48dbfc938e7bd917bd5c9"
+checksum = "ae272432dd58a240e311202d40dcfb8ab48cfc22edb1cb0cd472ff0a0636a273"
 dependencies = [
  "async-trait",
  "base64",
@@ -1851,10 +1853,12 @@ dependencies = [
  "hex",
  "http",
  "httpdate",
+ "md-5",
  "percent-encoding",
  "reqwest",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "shaul-core",
  "thiserror",
  "tokio",
@@ -1866,9 +1870,9 @@ dependencies = [
 
 [[package]]
 name = "shaul-hub"
-version = "3.0.1"
+version = "4.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3bdc846f350e92a77f36fff8efa0ff02c8d6664d86644c7c4df3a1d63f065f87"
+checksum = "032b821740347d33913e029693ff5638776eaf0749aef13026290bc53aecfcd4"
 dependencies = [
  "async-trait",
  "base64",
@@ -1895,9 +1899,9 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
 name = "signal-hook-registry"
-version = "1.4.8"
+version = "1.4.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c4db69cba1110affc0e9f7bcd48bbf87b3f4fc7c61fc9155afd4c469eb3d6c1b"
+checksum = "e8688983a5d291cd2220e0f2823aa7b29a2c221ae7066b5815408ea3a3808a34"
 dependencies = [
  "errno",
  "libc",
@@ -1983,9 +1987,9 @@ dependencies = [
 
 [[package]]
 name = "sync_wrapper"
-version = "1.0.2"
+version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0bf256ce5efdfa370213c1dabab5935a12e49f2c58d15e9eac2870d3b4f27263"
+checksum = "38e2e59f9899319b8392d162b49e5c1aa92bea310f46378de43eba6e47f5aebb"
 dependencies = [
  "futures-core",
 ]

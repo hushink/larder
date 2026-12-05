@@ -40,7 +40,7 @@ COMPONENTS
   License: MIT OR Apache-2.0
   Source: https://github.com/trifectatechfoundation/bzip2-rs
 
-* cc 1.12.0
+* cc 1.13.0
   License: MIT OR Apache-2.0
   Source: https://github.com/rust-lang/cc-rs
 
@@ -116,7 +116,7 @@ COMPONENTS
   License: MIT OR Apache-2.0
   Source: https://github.com/alexcrichton/filetime
 
-* find-msvc-tools 0.1.16
+* find-msvc-tools 0.1.17
   License: MIT OR Apache-2.0
   Source: https://github.com/rust-lang/cc-rs
 
@@ -352,7 +352,7 @@ COMPONENTS
   License: MIT OR Apache-2.0
   Source: https://github.com/comex/rust-shlex
 
-* signal-hook-registry 1.4.8
+* signal-hook-registry 1.4.9
   License: MIT OR Apache-2.0
   Source: https://github.com/vorner/signal-hook
 
@@ -2899,13 +2899,13 @@ Apache License 2.0 (Apache-2.0)
 - bitflags 2.13.2
 - bumpalo 3.20.4
 - bzip2 0.6.1
-- cc 1.12.0
+- cc 1.13.0
 - cfg-if 1.0.5
 - displaydoc 0.2.7
 - equivalent 1.0.3
 - errno 0.3.15
 - filetime 0.2.30
-- find-msvc-tools 0.1.16
+- find-msvc-tools 0.1.17
 - flate2 1.1.11
 - form_urlencoded 1.2.3
 - hashbrown 0.17.2
@@ -2918,7 +2918,7 @@ Apache License 2.0 (Apache-2.0)
 - percent-encoding 2.3.2
 - pkg-config 0.3.34
 - rustix 1.1.6
-- signal-hook-registry 1.4.8
+- signal-hook-registry 1.4.9
 - smallvec 1.16.6
 - socket2 0.6.5
 - stable_deref_trait 1.2.1
