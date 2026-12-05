@@ -16,7 +16,7 @@ sources = ["larder/sources"]
 tracing = ["larder/tracing"]
 
 [dependencies]
-larder = { path = "../larder", version = "0.6.0" }
+larder = { path = "../larder", version = "0.7.0" }
 tokio.workspace = true
 
 [dev-dependencies]
