@@ -25,10 +25,13 @@ let session = Session::builder()
 `FetchRequest`, honors `source.mirrors`, and disables shaul's own extraction so
 the engine controls verification and staging.
 
-## Migrating to shaul 4.x
+## Migrating to shaul 5.x
 
-`larder-shaul` re-exports `shaul`, so the jump to shaul 4.x is a breaking change for hosts that use
+`larder-shaul` re-exports `shaul`, so the jump to shaul 5.x is a breaking change for hosts that use
 `larder_shaul::shaul` directly. `ShaulFetcher`'s own methods are unchanged.
+
+- shaul 5.0 renamed `SidecarStore` to `FileTaskStore`; `default_engine` still returns an
+  `Arc<dyn TaskStore>` and `ShaulFetcher` needs no changes.
 
 New in 4.x, available through the re-export:
 
@@ -49,7 +52,7 @@ Carried over from 3.x:
 
 ## Notes
 
-- Built against shaul 4.x. Set a sidecar directory explicitly with
+- Built against shaul 5.x. Set a sidecar directory explicitly with
   `Config::builder().state_dir(path)` when embedding; otherwise shaul uses its
   `~/.shaul/tasks` default. Task sidecars persist across jobs and may be
   resumed by a later fetch of the same link and destination.
