@@ -10,7 +10,7 @@ description = "shaul-backed download fetcher for larder"
 readme = "README.md"
 
 [dependencies]
-larder = { path = "../larder", version = "0.6.0" }
+larder = { path = "../larder", version = "0.7.0" }
 shaul = { workspace = true }
 async-trait.workspace = true
 tokio.workspace = true

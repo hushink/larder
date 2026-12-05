@@ -13,7 +13,7 @@ readme = "README.md"
 sevenz = ["dep:sevenz-rust2"]
 
 [dependencies]
-larder-core = { path = "../larder-core", version = "0.6.0" }
+larder-core = { path = "../larder-core", version = "0.7.0" }
 async-trait.workspace = true
 flate2.workspace = true
 lzma-rust2.workspace = true
