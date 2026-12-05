@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0](https://github.com/hushink/larder/compare/larder-shaul-v0.7.0...larder-shaul-v0.8.0) - 2026-12-05
+
+### Other
+
+- *(deps)* [**breaking**] update shaul to 5.0.0
+
 ## [0.7.0](https://github.com/hushink/larder/compare/larder-shaul-v0.6.0...larder-shaul-v0.7.0) - 2026-12-05
 
 ### Other
